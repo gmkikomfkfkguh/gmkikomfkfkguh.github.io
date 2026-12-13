@@ -590,6 +590,8 @@ function render() {
   const r = (location.hash || "#beranda").slice(1);
   const page = V[r] ? r : "beranda";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
+  try { const nv = $("#nav"), on = nv && nv.querySelector("a.on");
+    if (on && nv.scrollWidth > nv.clientWidth) { const r = on.getBoundingClientRect(), nr = nv.getBoundingClientRect(); nv.scrollLeft += (r.left + r.width / 2) - (nr.left + nr.width / 2); } } catch (e) {}
   $("#main").innerHTML = V[page]();
   frame();
   document.title = (page === "beranda" ? "" : $(`#nav a[href="#${page}"]`).textContent + " · ") + (S.nama_singkat || "GMKI Komisariat");

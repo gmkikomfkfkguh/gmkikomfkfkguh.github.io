@@ -1,0 +1,16 @@
+{
+  "name": "GMKI Komisariat FK-FKG Unhas",
+  "short_name": "GMKI FK-FKG",
+  "description": "Portal informasi GMKI Komisariat FK-FKG Unhas: pengumuman, kalender kegiatan, program kerja, dokumen, galeri, kas, dan layanan surat.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1840B0",
+  "lang": "id",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
