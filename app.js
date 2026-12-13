@@ -237,13 +237,13 @@ V.beranda = () => {
       <div><span class="per">Periode ${esc(S.periode || "")}</span>
         <h1>${esc(nb(S.nama_singkat || "GMKI Komisariat"))}</h1>
         <p>${esc(S.deskripsi || "")}</p>
-        <div class="row"><a class="btn pri" href="#agenda">Lihat agenda</a>${url(S.link_daftar_anggota) ? `<a class="btn ghost" href="${esc(url(S.link_daftar_anggota))}" target="_blank" rel="noopener">Daftar anggota GMKI</a>` : ""}</div>
+        <div class="row"><a class="btn pri" href="#agenda">Lihat kalender</a>${url(S.link_daftar_anggota) ? `<a class="btn ghost" href="${esc(url(S.link_daftar_anggota))}" target="_blank" rel="noopener">Daftar anggota GMKI</a>` : ""}</div>
       </div>
-      <div class="ticket"><div class="lab">${nx ? "Kegiatan terdekat" : "Kegiatan terakhir"}</div>${ticket}<a href="#agenda" class="small">Semua agenda →</a></div>
+      <div class="ticket"><div class="lab">${nx ? "Kegiatan terdekat" : "Kegiatan terakhir"}</div>${ticket}<a href="#agenda" class="small">Buka kalender →</a></div>
     </div></section>`
   + sec(head("Kabar terbaru", `<a href="#berita">Semua berita →</a>`)
       + (D.berita.length ? `<div class="grid">${D.berita.slice(0, 3).map(n => newsCard(n)).join("")}</div>` : empty("Belum ada pengumuman.")))
-  + sec(head(`Program kerja ${per}`, `<a href="#proker">Lihat timeline →</a>`)
+  + sec(head(`Program kerja ${per}`, `<a href="#proker">Lihat kalender proker →</a>`)
       + `<div class="figs"><div class="fig"><b>${pl.length}</b><span>program kerja</span></div>
          <div class="fig"><b>${pl.filter(p => p.status === "Selesai").length}</b><span>terlaksana</span></div>
          <div class="fig"><b>${jalan.length}</b><span>sedang berjalan</span></div></div>`
@@ -274,16 +274,6 @@ V.berita = () => {
     ${list.length ? `<div class="list">${list.map(n => newsCard(n, false)).join("")}</div>` : empty("Belum ada berita.")}`);
 };
 
-V.agenda = () => {
-  const up = upcoming(), past = D.agenda.filter(a => pd(a.tanggal) < today()).reverse();
-  let last = "", html = "";
-  for (const a of up) { const d = pd(a.tanggal), m = `${BLN[d.getMonth()]} ${d.getFullYear()}`; if (m !== last) { html += `<div class="month">${m}</div>`; last = m; } html += evItem(a); }
-  const kal = url(S.link_kalender);
-  return sec(head("Agenda kegiatan", kal ? `<a class="btn line" href="${esc(kal)}" target="_blank" rel="noopener">Buka Google Calendar</a>` : "")
-    + (html || empty("Belum ada kegiatan mendatang."))
-    + (past.length ? `<details style="margin-top:20px"><summary>Kegiatan yang sudah lewat (${past.length})</summary>${past.map(evItem).join("")}</details>` : ""));
-};
-
 const short = (s, e) => {
   const d1 = s.getDate(), m1 = BL3[s.getMonth()], yy = d => String(d.getFullYear()).slice(2);
   if (+s === +e) return `${d1} ${m1}`;
@@ -291,86 +281,209 @@ const short = (s, e) => {
   if (s.getFullYear() === e.getFullYear()) return `${d1} ${m1} – ${e.getDate()} ${BL3[e.getMonth()]}`;
   return `${d1} ${m1} ${yy(s)} – ${e.getDate()} ${BL3[e.getMonth()]} ${yy(e)}`;
 };
-const mkey = m => m.getFullYear() * 12 + m.getMonth();
-const trackW = () => { const w = window.innerWidth; return Math.min(w, 1240) - 2 * Math.max(16, w * 0.04) - (w > 700 ? 300 : 0) - 2; };
+/* ---------- kalender (agenda + proker) ---------- */
+const HR3 = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const KATC = [[/ibadah/, "#7C3AED"], [/pa|marga|kelompok/, "#DB2777"], [/rapat|pleno/, "#475569"], [/kader/, "#2563EB"],
+  [/latih|training/, "#0891B2"], [/layan|aksi|baksos|sosial/, "#16A34A"], [/bersama|rekreasi/, "#EA580C"]];
+const katColor = k => (KATC.find(([r]) => r.test(String(k || "").toLowerCase())) || [0, "#94A3B8"])[1];
+const STCOL = {Selesai: "#16A34A", Berjalan: "#2563EB", Rencana: "#94A3B8", Batal: "#DC2626"};
+const PROKER_C = "#DC2626";
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const monday = d => addD(d, -((d.getDay() + 6) % 7));
+const sameD = (a, b) => a && b && +a === +b;
+const relDay = d => { const n = daysTo(d); return n === 0 ? "Hari ini" : n === 1 ? "Besok" : n === -1 ? "Kemarin" : n > 1 ? "H-" + n : ""; };
+const fdS = d => `${HR3[d.getDay()]}, ${d.getDate()} ${BL3[d.getMonth()]} ${d.getFullYear()}`;
+const LONG = 31; // program lebih panjang dari ini hanya ditandai pada hari mulai & selesai
+
+function calItems(mode, prokerList) {
+  const out = [];
+  if (mode === "semua") for (const a of D.agenda) {
+    const d = pd(a.tanggal);
+    out.push({kind: "agenda", s: d, e: d, title: a.kegiatan, cat: a.kategori || "Kegiatan", color: katColor(a.kategori),
+      time: a.waktu || "", sub: [a.tempat, a.keterangan].filter(Boolean).join(" · "), place: a.tempat || "", note: a.keterangan || ""});
+  }
+  for (const p of prokerList) {
+    if (p.status === "Batal" && mode === "semua") continue;
+    const s = pd(p.mulai) || pd(p.selesai), e = pd(p.selesai) || s;
+    if (!s) continue;
+    out.push({kind: "proker", s, e: e < s ? s : e, title: p.program, cat: p.status, status: p.status,
+      color: mode === "semua" ? PROKER_C : STCOL[p.status], time: "", bidang: p.bidang || "",
+      sub: [p.bidang, p.penanggung_jawab].filter(Boolean).join(" · "), note: p.keterangan || ""});
+  }
+  return out;
+}
+const isLong = it => (it.e - it.s) / 864e5 + 1 > LONG;
+// apakah item "menandai" hari d di grid (titik / garis tepi)
+const marks = (it, d) => isLong(it) ? (sameD(it.s, d) || sameD(it.e, d)) : (d >= it.s && d <= it.e);
+const onDay = (it, d) => d >= it.s && d <= it.e;
+
+function itemRow(it, d) {
+  const range = +it.s !== +it.e;
+  const tm = it.kind === "agenda" ? (it.time || "") : (range ? short(it.s, it.e) : "Sehari");
+  const tag = it.kind === "proker"
+    ? `<span class="pill ${esc(it.status)}">${esc(it.status)}</span>`
+    : `<span class="ctag" style="--c:${it.color}">${esc(it.cat)}</span>`;
+  const pos = it.kind === "proker" && range ? (sameD(d, it.s) ? "Mulai · " : sameD(d, it.e) ? "Selesai · " : "Berlangsung · ") : "";
+  return `<div class="ci"><div class="ct">${esc(tm)}</div><div class="cb"><b><i class="sq" style="background:${it.color}"></i>${esc(it.title)}</b>
+    <small>${esc(pos)}${it.kind === "proker" ? "Program kerja" + (it.sub ? " · " : "") : ""}${esc(it.sub)}</small>${it.kind === "proker" && it.note ? `<small class="ket">${esc(it.note)}</small>` : ""}</div>${tag}</div>`;
+}
+function dayCard(items, d, opts = {}) {
+  const here = items.filter(it => onDay(it, d) && (marks(it, d) || opts.withLong));
+  const longRun = opts.withLong || opts.noLong ? [] : items.filter(it => onDay(it, d) && !marks(it, d));
+  const r = relDay(d);
+  return `<div class="cday"><div class="ch">${esc(fdS(d))}${r ? ` · <span class="${r === "Hari ini" ? "now" : ""}">${r}</span>` : ""}</div>
+    ${here.length ? here.map(it => itemRow(it, d)).join("") : `<div class="cn">Tidak ada kegiatan.</div>`}
+    ${longRun.length ? `<div class="crun"><small>Program berjalan: ${longRun.map(it => esc(it.title)).join(" · ")}</small></div>` : ""}</div>`;
+}
+
+function calendar(id, items, legend, opts = {}) {
+  const st = state.cal[id] || (state.cal[id] = {m: null, d: null, tab: "bulan"});
+  const t = today();
+  if (st.m === null) {
+    // bulan awal: bulan ini; jika kosong, bulan terdekat yang ada kegiatannya
+    const inMonth = (m) => items.some(it => it.s <= new Date(m.getFullYear(), m.getMonth() + 1, 0) && it.e >= m);
+    let m = new Date(t.getFullYear(), t.getMonth(), 1);
+    if (!inMonth(m) && items.length) {
+      const near = items.slice().sort((a, b) => Math.min(Math.abs(a.s - t), Math.abs(a.e - t)) - Math.min(Math.abs(b.s - t), Math.abs(b.e - t)))[0];
+      const ref = near.e < t ? near.e : near.s;
+      m = new Date(ref.getFullYear(), ref.getMonth(), 1);
+    }
+    st.m = iso(m);
+  }
+  const m0 = pd(st.m), y = m0.getFullYear(), mo = m0.getMonth();
+  const last = new Date(y, mo + 1, 0);
+  if (!st.d || pd(st.d).getMonth() !== mo || pd(st.d).getFullYear() !== y) {
+    const first = Array.from({length: last.getDate()}, (_, i) => new Date(y, mo, i + 1)).find(d => items.some(it => marks(it, d)));
+    st.d = iso(t.getMonth() === mo && t.getFullYear() === y ? t : (first || m0));
+  }
+  const sel = pd(st.d);
+  const tabs = opts.tabs !== false ? `<div class="ctabs">${[["bulan", "Kalender"], ["minggu", "Minggu"], ["daftar", "Daftar"]].map(([k, l]) =>
+    `<button type="button" class="${st.tab === k ? "on" : ""}" data-cal="${id}" data-caltab="${k}">${l}</button>`).join("")}</div>` : "";
+  let body = "";
+  if (st.tab === "minggu") {
+    const w0 = monday(sel), days = Array.from({length: 7}, (_, i) => addD(w0, i));
+    body = `<div class="cwnav"><button type="button" class="chip" data-cal="${id}" data-calwk="-1">‹ Minggu</button>
+      <button type="button" class="chip" data-cal="${id}" data-calwk="0">Hari ini</button>
+      <button type="button" class="chip" data-cal="${id}" data-calwk="1">Minggu ›</button>
+      <span class="small mut">${esc(fdS(days[0]))} – ${esc(fdS(days[6]))}</span></div>
+      ${(() => { const run = items.filter(it => isLong(it) && it.s <= days[6] && it.e >= days[0] && !days.some(d => marks(it, d)));
+        return run.length ? `<p class="small mut" style="margin:-4px 0 12px">Program berjalan minggu ini: ${run.map(it => esc(it.title)).join(" · ")}</p>` : ""; })()}
+      ${days.map(d => dayCard(items, d, {noLong: true})).join("")}`;
+  } else if (st.tab === "daftar") {
+    body = opts.list ? opts.list() : "";
+  } else {
+    const start = monday(new Date(y, mo, 1));
+    const cells = [];
+    for (let d = start; d <= last || cells.length % 7; d = addD(d, 1)) cells.push(d);
+    const grid = cells.map(d => {
+      if (d.getMonth() !== mo) return `<div class="cc ox"></div>`;
+      const hit = items.filter(it => marks(it, d));
+      const dots = hit.filter(it => !(opts.outline && it.kind === "proker"));
+      const ring = opts.outline && hit.some(it => it.kind === "proker");
+      const wk = d.getDay() === 0 || d.getDay() === 6;
+      const cls = ["cc", wk ? "wk" : "", ring ? "ring" : "", sameD(d, t) ? "tdy" : "", sameD(d, sel) ? "sel" : ""].filter(Boolean).join(" ");
+      const uniq = [...new Set(dots.map(it => it.color))].slice(0, 4);
+      return `<button type="button" class="${cls}" data-cal="${id}" data-calday="${iso(d)}" aria-label="${esc(fdS(d))}${hit.length ? ", " + hit.length + " kegiatan" : ""}">
+        <b>${d.getDate()}</b><span class="dots">${uniq.map(c => `<i style="background:${c}"></i>`).join("")}</span></button>`;
+    }).join("");
+    body = `<div class="cmnav"><button type="button" class="cnb" data-cal="${id}" data-calnav="-1" aria-label="Bulan sebelumnya">‹</button>
+        <b>${BLN[mo]} ${y}</b>
+        <button type="button" class="cnb" data-cal="${id}" data-calnav="1" aria-label="Bulan berikutnya">›</button></div>
+      <div class="cgrid card"><div class="cdh">${["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map(h => `<span>${h}</span>`).join("")}</div>
+        <div class="cdays">${grid}</div></div>
+      <div class="cleg">${legend}${sameD(sel, t) ? "" : ` <button type="button" class="chip" data-cal="${id}" data-calnav="0">Kembali ke hari ini</button>`}</div>
+      ${dayCard(items, sel)}`;
+  }
+  return tabs + body;
+}
+
+function icsFile(items, name) {
+  const pad = n => String(n).padStart(2, "0");
+  const dv = d => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}`;
+  const zt = d => d.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const ie = s => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const fold = l => { const o = []; while (l.length > 73) { o.push(l.slice(0, 73)); l = " " + l.slice(73); } o.push(l); return o.join("\r\n"); };
+  const now = zt(new Date());
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//GMKI Komisariat FK-FKG Unhas//Kalender//ID", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:" + ie(name), "X-WR-TIMEZONE:Asia/Makassar"];
+  items.forEach((it, i) => {
+    L.push("BEGIN:VEVENT", `UID:${dv(it.s)}-${i}-${key(it.title).slice(0, 30)}@gmki-kkg-unhas`, "DTSTAMP:" + now);
+    const tm = [...String(it.time || "").matchAll(/(\d{1,2})[.:](\d{2})/g)].map(x => [+x[1], +x[2]]).filter(([h, m]) => h < 24 && m < 60);
+    if (it.kind === "agenda" && tm.length) {
+      const at = ([h, m]) => new Date(Date.UTC(it.s.getFullYear(), it.s.getMonth(), it.s.getDate(), h - 8, m));
+      const a = at(tm[0]); let b = tm[1] ? at(tm[1]) : new Date(+a + 2 * 36e5); if (b <= a) b = new Date(+a + 2 * 36e5);
+      L.push("DTSTART:" + zt(a), "DTEND:" + zt(b));
+    } else L.push("DTSTART;VALUE=DATE:" + dv(it.s), "DTEND;VALUE=DATE:" + dv(addD(it.e, 1)));
+    L.push("SUMMARY:" + ie(it.kind === "proker" ? "[Proker] " + it.title : it.title));
+    if (it.place) L.push("LOCATION:" + ie(it.place));
+    const desc = [it.kind === "proker" ? "Program kerja · " + it.status : it.cat, it.time, it.kind === "proker" ? it.sub : it.note].filter(Boolean).join("\n");
+    if (desc) L.push("DESCRIPTION:" + ie(desc));
+    L.push("END:VEVENT");
+  });
+  L.push("END:VCALENDAR");
+  return L.map(fold).join("\r\n");
+}
+function unduhIcs() {
+  const msg = $("#ics-msg");
+  try {
+    const items = calItems("semua", D.proker).filter(it => it.e >= addD(today(), -31));
+    const blob = new Blob([icsFile(items, S.nama_singkat || "GMKI Komisariat")], {type: "text/calendar;charset=utf-8"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "Kalender GMKI Komisariat FK-FKG.ics";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    if (msg) msg.textContent = `File kalender berisi ${items.length} kegiatan sudah diunduh. Buka file itu untuk menambahkannya ke Google Calendar atau Kalender iPhone.`;
+  } catch (e) { if (msg) msg.textContent = "File kalender tidak bisa diunduh dari browser ini. Coba buka website di Chrome atau Safari."; }
+}
+
+function agendaList() {
+  const up = upcoming(), past = D.agenda.filter(a => pd(a.tanggal) < today()).reverse();
+  let last = "", html = "";
+  for (const a of up) { const d = pd(a.tanggal), m = `${BLN[d.getMonth()]} ${d.getFullYear()}`; if (m !== last) { html += `<div class="month">${m}</div>`; last = m; } html += evItem(a); }
+  return (html || empty("Belum ada kegiatan mendatang."))
+    + (past.length ? `<details style="margin-top:20px"><summary>Kegiatan yang sudah lewat (${past.length})</summary>${past.map(evItem).join("")}</details>` : "");
+}
+
+V.agenda = () => {
+  const items = calItems("semua", D.proker);
+  const cats = [...new Set(D.agenda.map(a => a.kategori || "Kegiatan"))];
+  const legend = cats.map(c => `<span><i style="background:${katColor(c)}"></i>${esc(c)}</span>`).join("")
+    + `<span><i class="ringk"></i>Ada program kerja</span>`;
+  const kal = url(S.link_kalender);
+  return sec(`<h1>Kalender kegiatan</h1><p class="mut">Agenda dan program kerja komisariat. Ketuk tanggal untuk melihat kegiatannya.</p>
+    ${calendar("agenda", items, legend, {outline: true, list: agendaList})}
+    <div class="card cics"><h3>📥 Simpan ke kalender HP</h3>
+      <p class="small mut">Unduh file kalender berisi agenda dan program kerja komisariat, lalu buka untuk menambahkannya ke Google Calendar atau Kalender iPhone. File ini salinan saat diunduh; jika jadwal berubah, unduh ulang.</p>
+      <div class="row"><button type="button" class="btn blue" id="ics">Unduh kalender (.ics)</button>${kal ? `<a class="btn line" href="${esc(kal)}" target="_blank" rel="noopener">Buka Google Calendar</a>` : ""}</div>
+      <p class="small mut" id="ics-msg" style="margin-top:8px"></p></div>`);
+};
+
 V.proker = () => {
   const {list: base, per, periods, fallback} = prokerSet();
   if (!base.length) return sec(`<h1>Program kerja</h1>` + empty("Belum ada program kerja."));
   const bids = [...new Set(base.map(p => p.bidang || "Lainnya"))];
   const fb = state.bid, fs = state.st;
   const list = base.filter(p => (!fb || (p.bidang || "Lainnya") === fb) && (!fs || p.status === fs));
-  const ds = base.flatMap(p => [pd(p.mulai), pd(p.selesai)]).filter(Boolean);
-  const view = state.view === "bulan" && ds.length ? "bulan" : "tahun";
-  const t = today();
-  let A = null, B = null, cols = [], nav = "", tp = null;
-  if (ds.length) {
-    const lo = new Date(Math.min(...ds)), hi = new Date(Math.max(...ds)), all = [];
-    for (let d = new Date(lo.getFullYear(), lo.getMonth(), 1); d <= hi; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) all.push(d);
-    if (view === "tahun") { A = all[0]; B = new Date(hi.getFullYear(), hi.getMonth() + 1, 1); cols = all; }
-    else {
-      const cur = all.find(m => mkey(m) === Number(state.mon)) || all.find(m => mkey(m) === mkey(t)) || all.filter(m => m <= t).pop() || all[0];
-      state.mon = String(mkey(cur));
-      A = cur; B = new Date(cur.getFullYear(), cur.getMonth() + 1, 1);
-      const nd = new Date(cur.getFullYear(), cur.getMonth() + 1, 0).getDate();
-      for (let d = 1; d <= nd; d++) cols.push(new Date(cur.getFullYear(), cur.getMonth(), d));
-      const i = all.indexOf(cur), prev = all[i - 1], next = all[i + 1];
-      nav = `<div class="mnav">
-        <button class="chip" data-mon="${prev ? mkey(prev) : ""}" ${prev ? "" : "disabled"} aria-label="Bulan sebelumnya">‹</button>
-        <select id="pmon" aria-label="Pilih bulan">${all.map(m => `<option value="${mkey(m)}"${m === cur ? " selected" : ""}>${BLN[m.getMonth()]} ${m.getFullYear()}</option>`).join("")}</select>
-        <button class="chip" data-mon="${next ? mkey(next) : ""}" ${next ? "" : "disabled"} aria-label="Bulan berikutnya">›</button></div>`;
-    }
-    if (t >= A && t < B) tp = (t - A + (view === "bulan" ? 432e5 : 0)) / (B - A) * 100;
-  }
-  const pos = d => Math.max(0, Math.min(100, (d - A) / (B - A) * 100));
-  const mw = cols.length ? 100 / cols.length : 100;
-  const step = Math.max(1, Math.ceil(cols.length * (view === "bulan" ? 22 : 46) / Math.max(200, trackW())));
-  const head = cols.map((c, i) => {
-    if (view === "bulan") {
-      const sun = c.getDay() === 0, show = i === 0 || (c.getDate() % step === 0 && cols.length - c.getDate() >= step / 2) || step === 1;
-      return show ? `<span class="day${sun ? " sun-t" : ""}" style="left:${i * mw}%;width:${mw}%">${c.getDate()}</span>` : "";
-    }
-    return i % step || (i > 0 && i * mw > 100 - 46 / Math.max(200, trackW()) * 100) ? "" : `<span style="left:${i * mw}%">${BL3[c.getMonth()]}${c.getMonth() === 0 || i === 0 ? " " + String(c.getFullYear()).slice(2) : ""}</span>`;
-  }).join("");
-  const suns = view === "bulan" ? cols.map((c, i) => c.getDay() === 0 ? `<i class="sun" style="left:${i * mw}%;width:${mw}%"></i>` : "").join("") : "";
-  let hidden = 0;
+  const items = calItems("proker", list);
+  const legend = STATUS.map(s => `<span><i style="background:${STCOL[s]}"></i>${s}</span>`).join("");
   const rows = bids.filter(bd => !fb || bd === fb).map(bd => {
-    const items = list.filter(p => {
-      if ((p.bidang || "Lainnya") !== bd) return false;
-      if (view !== "bulan") return true;
+    const its = list.filter(p => (p.bidang || "Lainnya") === bd);
+    if (!its.length) return "";
+    return `<div class="grp">${esc(bd)}</div>` + its.map(p => {
       const s = pd(p.mulai) || pd(p.selesai), e = pd(p.selesai) || s;
-      if (!s) { hidden++; return false; }
-      return s < B && new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1) > A;
-    });
-    if (!items.length) return "";
-    return `<div class="grp">${esc(bd)}</div>` + items.map(p => {
-      const s = pd(p.mulai) || pd(p.selesai), e = pd(p.selesai) || s;
-      const when = s ? esc(fd(s)) + (+e !== +s ? " – " + esc(fd(e)) : "") : "Tanggal belum ditentukan";
-      let bar = `<span class="nodate">Tanpa tanggal</span>`;
-      if (s && A) {
-        const e1 = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1);
-        const l = pos(s), w = Math.max(pos(e1) - l, view === "bulan" ? mw * 0.9 : 1.2);
-        const lab = esc(short(s, e)), cl = s < A ? " cl" : "", cr = e1 > B ? " cr" : "";
-        const inside = w > 30 && p.status !== "Batal";
-        const lb = inside ? `<span class="blab in" style="left:calc(${l}% + 8px)">${lab}</span>`
-          : l + w < 60 ? `<span class="blab" style="left:calc(${l + w}% + 6px)">${lab}</span>`
-          : `<span class="blab" style="right:calc(${100 - l}% + 6px)">${lab}</span>`;
-        bar = `<i class="barx ${p.status}${cl}${cr}" style="left:${l}%;width:${w}%" title="${esc(p.program)}: ${lab}"></i>${lb}`;
-      }
-      return `<div class="tlrow"><div class="lab"><b>${esc(p.program)}</b><small>${esc(p.penanggung_jawab || "")}${p.penanggung_jawab ? " · " : ""}${when}</small> <span class="pill ${p.status}">${p.status}</span>${p.keterangan ? `<span class="ket">${esc(p.keterangan)}</span>` : ""}</div>
-        <div class="track" style="--mw:${mw}%">${suns}${tp !== null ? `<i class="today" style="left:${tp}%"></i>` : ""}${bar}</div></div>`;
+      const when = s ? esc(fd(s)) + (e && +e !== +s ? " – " + esc(fd(e)) : "") : "Tanggal belum ditentukan";
+      return `<div class="prow"><div><b>${esc(p.program)}</b><small>${esc(p.penanggung_jawab || "")}${p.penanggung_jawab ? " · " : ""}${when}</small>${p.keterangan ? `<span class="ket">${esc(p.keterangan)}</span>` : ""}</div><span class="pill ${p.status}">${p.status}</span></div>`;
     }).join("");
   }).join("");
-  return sec(`<h1>Program kerja & timeline</h1><p class="mut">Periode ${esc(per)}.</p>
+  return sec(`<h1>Program kerja</h1><p class="mut">Periode ${esc(per)}.</p>
     ${fallback ? `<p class="small" style="background:var(--sky);padding:10px 14px;border-radius:10px">Program kerja periode ${esc(S.periode || "")} belum diisi, jadi yang ditampilkan adalah periode ${esc(per)}.</p>` : ""}
     ${statusFigs(base)}
     ${periods.length > 1 ? `<div class="chips" style="margin-top:20px">${periods.map(c => `<button class="chip${pk(c) === pk(per) ? " on" : ""}" data-per="${esc(c)}">Periode ${esc(c)}</button>`).join("")}</div>` : ""}
     <div class="chips"${periods.length > 1 ? "" : ' style="margin-top:20px"'}>${["", ...bids].map(c => `<button class="chip${c === (fb || "") ? " on" : ""}" data-bid="${esc(c)}">${esc(c || "Semua bidang")}</button>`).join("")}</div>
     <div class="chips">${["", ...STATUS].map(c => `<button class="chip${c === (fs || "") ? " on" : ""}" data-st="${esc(c)}">${esc(c || "Semua status")}</button>`).join("")}</div>
-    <div class="viewbar"><div class="chips seg"><button class="chip${view === "tahun" ? " on" : ""}" data-view="tahun">Seluruh periode</button><button class="chip${view === "bulan" ? " on" : ""}" data-view="bulan">Per bulan (tanggal)</button></div>${nav}</div>
-    <div class="tlleg"><span><i class="sw Selesai"></i>Selesai: sudah terlaksana</span><span><i class="sw Berjalan"></i>Berjalan: sedang dikerjakan</span><span><i class="sw Rencana"></i>Rencana: belum mulai</span><span><i class="sw Batal"></i>Batal: tidak dilaksanakan</span>${tp !== null ? `<span><i class="sw now"></i>Hari ini (${today().getDate()} ${BL3[today().getMonth()]})</span>` : ""}</div>
-    <div class="tl"><div class="tlhead"><div>Program</div><div class="months${view === "bulan" ? " days" : ""}">${head}</div></div>
-    ${rows || `<div style="padding:20px">${empty(view === "bulan" ? "Tidak ada program kerja di bulan ini." : "Tidak ada program dengan filter ini.")}</div>`}</div>
-    ${view === "bulan" && hidden ? `<p class="small mut" style="margin-top:10px">${hidden} program tanpa tanggal tidak ditampilkan pada tampilan per bulan.</p>` : ""}`);
+    <div style="margin-top:18px">${calendar("proker", items, legend, {tabs: false})}</div>
+    <p class="small mut" style="margin-top:8px">Program yang berlangsung lebih dari sebulan hanya ditandai pada tanggal mulai dan selesai.</p>`)
+  + sec(head("Daftar program kerja") + (rows || empty("Tidak ada program dengan filter ini.")), "alt");
 };
 
 V.dokumen = () => {
@@ -460,8 +573,9 @@ function cekStatus(raw) {
 }
 
 /* ---------- kerangka ---------- */
-const state = {kat: "", bid: "", st: "", per: "", view: "tahun", mon: ""};
+const state = {kat: "", bid: "", st: "", per: "", cal: {}};
 function frame() {
+  const na = document.querySelector('#nav a[href="#agenda"]'); if (na && na.textContent !== "Kalender") na.textContent = "Kalender";
   $("#bnama").textContent = nb(S.nama_singkat || "GMKI Komisariat");
   $("#bsub").textContent = S.cabang || "";
   const lg = img(S.logo);
@@ -485,9 +599,9 @@ $("#main").addEventListener("click", e => {
   if (c.dataset.kat !== undefined) state.kat = c.dataset.kat;
   if (c.dataset.bid !== undefined) state.bid = c.dataset.bid;
   if (c.dataset.st !== undefined) state.st = c.dataset.st;
-  if (c.dataset.per !== undefined) { state.per = c.dataset.per; state.bid = ""; state.mon = ""; }
-  if (c.dataset.view !== undefined) state.view = c.dataset.view;
-  if (c.dataset.mon) state.mon = c.dataset.mon;
+  if (c.dataset.per !== undefined) { state.per = c.dataset.per; state.bid = ""; delete state.cal.proker; }
+  if ((c.dataset.bid !== undefined || c.dataset.st !== undefined) && state.cal.proker) delete state.cal.proker;
+  if (c.dataset.cal) return;
   render();
 });
 $("#main").addEventListener("click", e => {
@@ -497,11 +611,23 @@ $("#main").addEventListener("click", e => {
   try { navigator.clipboard.writeText(t.replace(/\s/g, "")).then(ok, () => { if (m) m.textContent = "Tidak bisa menyalin otomatis. Tekan lama nomor rekening untuk menyalin."; }); }
   catch (err) { if (m) m.textContent = "Tidak bisa menyalin otomatis. Tekan lama nomor rekening untuk menyalin."; }
 });
-$("#main").addEventListener("change", e => { if (e.target.id === "pmon") { state.mon = e.target.value; render(); } });
+$("#main").addEventListener("click", e => {
+  if (e.target.id === "ics") { unduhIcs(); return; }
+  const b = e.target.closest("[data-cal]"); if (!b) return;
+  const st = state.cal[b.dataset.cal]; if (!st) return;
+  if (b.dataset.caltab) st.tab = b.dataset.caltab;
+  if (b.dataset.calday) st.d = b.dataset.calday;
+  if (b.dataset.calnav !== undefined) {
+    const n = Number(b.dataset.calnav), m = pd(st.m), t = today();
+    if (n === 0) { st.m = iso(new Date(t.getFullYear(), t.getMonth(), 1)); st.d = iso(t); }
+    else { st.m = iso(new Date(m.getFullYear(), m.getMonth() + n, 1)); st.d = null; }
+  }
+  if (b.dataset.calwk !== undefined) { const n = Number(b.dataset.calwk); const d = n === 0 ? today() : addD(pd(st.d), 7 * n); st.d = iso(d); st.m = iso(new Date(d.getFullYear(), d.getMonth(), 1)); }
+  const y = window.scrollY; render(); window.scrollTo(0, y);
+});
 $("#main").addEventListener("submit", e => { if (e.target.id !== "cek") return; e.preventDefault(); cekStatus($("#kode").value); });
 $("#main").addEventListener("input", e => { if (e.target.id === "kode") { const h = $("#hasil"); if (h && h.querySelector(".err")) h.innerHTML = ""; } });
-let rz;
-window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if ((location.hash || "").slice(1) === "proker") render(); }, 250); });
+
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 render();
 load();
