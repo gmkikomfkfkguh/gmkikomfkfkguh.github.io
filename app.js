@@ -3,7 +3,7 @@
    Jika belum disambungkan, website menampilkan DATA CONTOH di bawah. */
 {
 const CFG = window.PORTAL_CONFIG || {};
-const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat"];
+const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam"];
 const BLN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const BL3 = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
@@ -94,6 +94,14 @@ const DEMO = {
     {kode:"PS-0001",masuk:"2026-12-12",atas_nama:"Pengurus Komisariat",status:"Sedang ditinjau",keterangan:"Permohonan diterima dan sedang ditinjau Sekretaris.",nomor_surat:"",diperbarui:"2026-12-12 23:50"},
     {kode:"PS-0002",masuk:"2026-12-10",atas_nama:"Panitia Bakti Sosial 2027",status:"Selesai",keterangan:"Surat sudah dikirim ke email pemohon.",nomor_surat:"0001/SP-BAKSOS/EKS/B/KKG-UNHAS/XII/2026",diperbarui:"2026-12-11 09:12"},
   ],
+  Katalog: [
+    {kode_barang:"TND-01",nama_barang:"Tensimeter digital",kategori:"Alat kesehatan",foto:"",jumlah:"3",tersedia_hari_ini:"3",dipinjam_sampai:"",kondisi:"Baik"},
+    {kode_barang:"STE-01",nama_barang:"Stetoskop",kategori:"Alat kesehatan",foto:"",jumlah:"4",tersedia_hari_ini:"0",dipinjam_sampai:"2026-12-20",kondisi:"Baik"},
+    {kode_barang:"TND-02",nama_barang:"Tenda lipat 3 × 3 m",kategori:"Perlengkapan lapangan",foto:"",jumlah:"2",tersedia_hari_ini:"2",dipinjam_sampai:"",kondisi:"Baik"},
+  ],
+  StatusPinjam: [
+    {kode:"PJM-2612-001",masuk:"2026-12-14",status:"Dipinjam",tanggal_pakai:"2026-12-17",tanggal_kembali:"2026-12-20",keterangan:"Barang sedang dipinjam. Kembalikan paling lambat pada tanggal kembali.",diperbarui:"2026-12-17 09:30"},
+  ],
 };
 
 /* ---------- alat bantu ---------- */
@@ -154,6 +162,9 @@ function build(src) {
     galeri: src.Galeri.filter(x => x.kegiatan || x.foto),
     kas: (src.Kas || []).filter(x => pd(x.bulan)).sort((a, b) => pd(a.bulan) - pd(b.bulan)),
     status: (src.StatusSurat || []).filter(x => x.kode),
+    // Filter ketat: bila tab belum ada, gviz bisa mengembalikan isi tab pertama.
+    katalog: (src.Katalog || []).filter(x => x.kode_barang && x.nama_barang && x.jumlah !== undefined),
+    pinjam: (src.StatusPinjam || []).filter(x => /^PJM-\d{4}-\d{3}$/i.test(String(x.kode || "").trim())),
   };
   S = set;
 }
@@ -536,6 +547,7 @@ function services(full = true) {
   const wa = String(S.whatsapp || "").replace(/\D/g, "").replace(/^0/, "62");
   return `<div class="grid svc">
     ${full ? `<div class="card"><h3>Permohonan surat</h3><p class="small mut">Ajukan surat atas nama pengurus atau kepanitiaan. Setiap permohonan ditinjau Sekretaris, dan statusnya bisa dicek dengan kode permohonan.</p><div class="row">${btn(url(S.link_form_surat), "Ajukan permohonan", "blue")}<a href="#layanan" class="small">Cek status →</a></div></div>` : ""}
+    ${full ? `<div class="card"><h3>Peminjaman barang</h3><p class="small mut">Pinjam barang inventaris komisariat untuk kegiatan, gratis. Ajukan paling lambat 2 hari sebelum tanggal pakai.</p><div class="row">${btn(url(S.link_form_pinjam), "Ajukan peminjaman", "blue")}<a href="#layanan" class="small">Lihat barang &amp; cek status →</a></div></div>` : ""}
     <div class="card"><h3>Pendaftaran anggota</h3><p class="small mut">Pendaftaran dan kartu anggota digital GMKI melalui platform resmi GMKI pusat.</p>${btn(url(S.link_daftar_anggota), "Daftar di gmki.or.id")}</div>
     <div class="card"><h3>Hubungi sekretariat</h3><p class="small">${esc(S.email || "")}${S.whatsapp ? "<br>WA " + esc(S.whatsapp) : ""}${S.instagram ? "<br>Instagram @" + esc(String(S.instagram).replace(/^@/, "")) : ""}</p>${wa ? btn("https://wa.me/" + wa, "Chat WhatsApp") : ""}</div>
     <div class="card"><h3>Area pengurus</h3><p class="small mut">Agenda surat, data anggota, dan kas. Hanya terbuka untuk akun pengurus.</p>${btn(url(S.link_area_pengurus), "Buka Google Drive")}</div>
@@ -558,8 +570,63 @@ V.layanan = () => sec(`<h1>Layanan</h1>
       <p class="small mut">Kode yang sama juga bisa dipakai pihak penerima untuk memastikan keaslian nomor surat. Kirim ulang PDF dan riwayat permohonan tersedia di halaman Layanan Surat, menu "Status & riwayat"${url(S.link_form_surat) ? ` (<a href="${esc(url(S.link_form_surat))}" target="_blank" rel="noopener">buka</a>)` : ""}.</p>
       <div id="hasil" aria-live="polite"></div>
     </form>
-  </section>`)
+  </section>` + pinjamSection())
   + sec(`<h2 style="margin-bottom:20px">Layanan lain</h2>` + services(false), "alt");
+
+const STJ = {"Diajukan": "amber", "Disetujui": "Berjalan", "Dipinjam": "Berjalan", "Dikembalikan": "Selesai", "Ditolak": "Batal", "Bermasalah": "Batal"};
+const IKON_BARANG = `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>`;
+function barangCard(x) {
+  const f = img(x.foto), ada = num(x.tersedia_hari_ini), smp = pd(x.dipinjam_sampai);
+  const st = ada > 0 ? `<span class="pill Selesai">Tersedia ${ada}</span>`
+    : `<span class="pill amber">${smp ? "Dipinjam sampai " + esc(fd(smp)) : "Sedang dipinjam"}</span>`;
+  return `<div class="barang"><div class="bfoto">${f ? `<img src="${esc(f)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : IKON_BARANG}</div>
+    <div><b>${esc(x.nama_barang)}</b><span class="small mut">${esc(x.kategori || "")}${x.kategori ? " · " : ""}${num(x.jumlah)} unit${key(x.kondisi) === "rusak_ringan" ? " · rusak ringan" : ""}</span><div>${st}</div></div></div>`;
+}
+function pinjamSection() {
+  const tp = url(S.link_template_permohonan), tn = url(S.link_template_pernyataan), cad = url(S.link_form_pinjam_cadangan);
+  return `<section class="card pinjam">
+    <h2>Peminjaman barang</h2>
+    <p class="mut">Barang inventaris komisariat bisa dipinjam lembaga, kepanitiaan, maupun perorangan — gratis. Setiap pengajuan dipertimbangkan Kabid terkait, lalu diputuskan Ketua atau Sekretaris Komisariat.</p>
+    <ul class="aturan-pinjam">
+      <li>Ajukan paling lambat <b>H-2</b> sebelum tanggal pakai</li>
+      <li>Lama pinjam maksimal <b>7 hari</b></li>
+      <li>Gratis, lampirkan <b>surat permohonan</b> (PDF, maks. 10 MB)</li>
+      <li>Jaminan: <b>KTM</b> penanggung jawab + <b>surat pernyataan ganti rugi</b></li>
+      <li>Keputusan paling lambat <b>1×24 jam</b></li>
+    </ul>
+    <ol class="steps">
+      <li><b>Isi formulir</b><span>Pilih barang dan tanggal, unggah surat permohonan, lalu verifikasi email. Kode PJM-xxxx dikirim ke email Anda.</span></li>
+      <li><b>Pertimbangan &amp; keputusan</b><span>Kabid terkait memberi pertimbangan, lalu Ketua atau Sekretaris memutuskan.</span></li>
+      <li><b>Ambil barang</b><span>Logistik menghubungi Anda lewat WhatsApp. Serahkan KTM dan surat pernyataan bertanda tangan.</span></li>
+      <li><b>Gunakan &amp; jaga</b><span>Pengingat dikirim sehari sebelum tanggal kembali.</span></li>
+      <li><b>Kembalikan</b><span>Barang diperiksa bersama Logistik, lalu KTM dikembalikan.</span></li>
+    </ol>
+    <h3>Barang yang bisa dipinjam</h3>
+    <p class="small mut">Ketersediaan hari ini. Ketersediaan untuk tanggal lain diperiksa saat mengisi formulir.</p>
+    ${D.katalog.length ? `<div class="barang-grid">${D.katalog.map(barangCard).join("")}</div>` : empty("Daftar barang belum tersedia. Hubungi Sekretariat untuk informasi peminjaman.")}
+    <div class="row" style="margin-top:18px">${btn(url(S.link_form_pinjam), "Ajukan peminjaman", "blue")}${tp ? btn(tp, "Template surat permohonan") : ""}${tn ? btn(tn, "Template surat pernyataan") : ""}</div>
+    ${cad ? `<p class="small mut" style="margin-top:10px">Formulir tidak bisa dibuka? <a href="${esc(cad)}" target="_blank" rel="noopener">Pakai formulir cadangan</a>.</p>` : ""}
+    <form id="cek-pinjam" class="cek" novalidate>
+      <label for="kode-pinjam">Cek status peminjaman</label>
+      <div class="row"><input id="kode-pinjam" name="kode-pinjam" placeholder="Contoh: PJM-2701-001" autocomplete="off" inputmode="text"><button class="btn blue" type="submit">Cek</button></div>
+      <div id="hasil-pinjam" aria-live="polite"></div>
+    </form>
+  </section>`;
+}
+function cekPinjam(raw) {
+  const out = $("#hasil-pinjam"); if (!out) return;
+  const v = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (!v) { out.innerHTML = `<p class="err">Masukkan kode peminjaman terlebih dahulu.</p>`; return; }
+  const m = v.match(/^(?:PJM-?)?(\d{4})-?(\d{1,3})$/);
+  if (!m) { out.innerHTML = `<p class="err">Format kode peminjaman seperti PJM-2701-001 (ada di email konfirmasi).</p>`; return; }
+  const k = "PJM-" + m[1] + "-" + m[2].padStart(3, "0");
+  const r = D.pinjam.find(x => String(x.kode).trim().toUpperCase() === k);
+  if (!r) { out.innerHTML = `<p class="err">Kode ${esc(k)} belum ditemukan. Status baru muncul beberapa menit setelah pengajuan dikirim. Pastikan kode sesuai email yang Anda terima.</p>`; return; }
+  const tp = pd(r.tanggal_pakai), tk = pd(r.tanggal_kembali);
+  out.innerHTML = `<div class="hasil"><div class="meta"><span class="pill ${STJ[r.status] || ""}">${esc(r.status || "-")}</span> ${esc(r.kode)}</div>
+    <p>${esc(r.keterangan || "")}</p>
+    <div class="small mut">${tp ? "Tanggal pakai: " + esc(fd(tp)) + "<br>" : ""}${tk ? "Tanggal kembali: " + esc(fd(tk)) + "<br>" : ""}${r.diperbarui ? "Diperbarui: " + esc(r.diperbarui) : ""}</div></div>`;
+}
 function cekStatus(raw) {
   const out = $("#hasil"); if (!out) return;
   const v = String(raw || "").trim().toUpperCase();
@@ -627,9 +694,18 @@ $("#main").addEventListener("click", e => {
   if (b.dataset.calwk !== undefined) { const n = Number(b.dataset.calwk); const d = n === 0 ? today() : addD(pd(st.d), 7 * n); st.d = iso(d); st.m = iso(new Date(d.getFullYear(), d.getMonth(), 1)); }
   const y = window.scrollY; render(); window.scrollTo(0, y);
 });
-$("#main").addEventListener("submit", e => { if (e.target.id !== "cek") return; e.preventDefault(); cekStatus($("#kode").value); });
-$("#main").addEventListener("input", e => { if (e.target.id === "kode") { const h = $("#hasil"); if (h && h.querySelector(".err")) h.innerHTML = ""; } });
+$("#main").addEventListener("submit", e => {
+  if (e.target.id === "cek-pinjam") { e.preventDefault(); cekPinjam($("#kode-pinjam").value); return; }
+  if (e.target.id !== "cek") return; e.preventDefault(); cekStatus($("#kode").value);
+});
+$("#main").addEventListener("input", e => {
+  const h = e.target.id === "kode" ? $("#hasil") : e.target.id === "kode-pinjam" ? $("#hasil-pinjam") : null;
+  if (h && h.querySelector(".err")) h.innerHTML = "";
+});
 
+$("#main").addEventListener("error", e => {
+  const t = e.target; if (t && t.tagName === "IMG" && t.closest(".bfoto")) t.parentNode.innerHTML = IKON_BARANG;
+}, true);
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 render();
 load();

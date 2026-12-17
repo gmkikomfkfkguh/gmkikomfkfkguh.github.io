@@ -195,6 +195,19 @@ main{min-height:60vh}
 .err{color:var(--red);font-size:14px;margin-top:10px}
 .pill.amber{background:#F5B700;color:#3A2A00}
 
+/* peminjaman barang */
+.pinjam{margin-top:20px}
+.pinjam h2{margin-bottom:8px}
+.pinjam h3{margin:6px 0 4px}
+.aturan-pinjam{list-style:none;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:8px}
+.aturan-pinjam li{font-size:14px;padding:6px 12px;border-radius:999px;background:var(--sky);color:var(--ink)}
+.barang-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));margin-top:12px}
+.barang{display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.barang b{display:block;line-height:1.3;overflow-wrap:anywhere}
+.barang .small{display:block;margin:2px 0 6px}
+.bfoto{width:64px;height:64px;border-radius:12px;background:var(--bg2);color:var(--gray);display:grid;place-items:center;overflow:hidden}
+.bfoto img{width:100%;height:100%;object-fit:cover}
+
 /* kas */
 .kasgrid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));margin-top:8px}
 .saldo .big{display:block;font-size:clamp(32px,5vw,46px);line-height:1.1;font-weight:800;margin:4px 0 14px}
