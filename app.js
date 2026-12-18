@@ -605,7 +605,7 @@ function pinjamSection() {
     <p class="small mut">Ketersediaan hari ini. Ketersediaan untuk tanggal lain diperiksa saat mengisi formulir.</p>
     ${D.katalog.length ? `<div class="barang-grid">${D.katalog.map(barangCard).join("")}</div>` : empty("Daftar barang belum tersedia. Hubungi Sekretariat untuk informasi peminjaman.")}
     <div class="row" style="margin-top:18px">${btn(url(S.link_form_pinjam), "Ajukan peminjaman", "blue")}${tp ? btn(tp, "Template surat permohonan") : ""}${tn ? btn(tn, "Template surat pernyataan") : ""}</div>
-    ${cad ? `<p class="small mut" style="margin-top:10px">Formulir tidak bisa dibuka? <a href="${esc(cad)}" target="_blank" rel="noopener">Pakai formulir cadangan</a>.</p>` : ""}
+    <p class="small mut" style="margin-top:10px">Formulir tidak terbuka atau muncul tulisan "Sorry, unable to open the file"? Biasanya karena browser sedang login dengan lebih dari satu akun Google. Buka website ini lewat tab samaran (incognito)${cad ? `, atau <a href="${esc(cad)}" target="_blank" rel="noopener">pakai formulir cadangan</a>` : ""}.</p>
     <form id="cek-pinjam" class="cek" novalidate>
       <label for="kode-pinjam">Cek status peminjaman</label>
       <div class="row"><input id="kode-pinjam" name="kode-pinjam" placeholder="Contoh: PJM-2701-001" autocomplete="off" inputmode="text"><button class="btn blue" type="submit">Cek</button></div>
