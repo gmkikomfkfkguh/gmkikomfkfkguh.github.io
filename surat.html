@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<script src="config.js"></script>
+<script>window.KUNCI_API = "link_form_surat";
+// Penghubung formulir di website ke Apps Script — menggantikan google.script.run.
+// Permintaan dikirim tanpa cookie (credentials: 'omit'), jadi login Google pengunjung tidak ikut terbawa
+// dan formulir tetap jalan walau browser login dengan banyak akun Google.
+(function () {
+  var KUNCI = window.KUNCI_API; // diisi saat build: 'link_form_pinjam' atau 'link_form_surat'
+  var POLA = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+  function csv(teks) {
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < teks.length; i++) {
+      var ch = teks[i];
+      if (q) {
+        if (ch === '"' && teks[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') q = false;
+        else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (ch !== '\r') cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  var alamat = (function () {
+    var sid = (window.PORTAL_CONFIG || {}).sheetId;
+    if (!sid) return Promise.reject(new Error('Website belum terhubung ke data komisariat. Hubungi Sekretariat.'));
+    return fetch('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(sid) + '/gviz/tq?tqx=out:csv&sheet=Pengaturan', { credentials: 'omit' })
+      .then(function (r) { if (!r.ok) throw new Error('Pengaturan website tidak bisa dibaca (' + r.status + ').'); return r.text(); })
+      .then(function (t) {
+        var baris = csv(t).filter(function (r) { return String(r[0] || '').trim() === KUNCI; })[0];
+        var u = baris ? String(baris[1] || '').trim() : '';
+        if (!POLA.test(u)) throw new Error('Formulir belum diaktifkan. Hubungi Sekretariat.');
+        return u;
+      });
+  })();
+  alamat.catch(function () { });
+
+  function panggil(fn, args) {
+    return alamat.then(function (u) {
+      return fetch(u, { method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) });
+    }).then(function (r) {
+      if (!r.ok) throw new Error('Server sedang tidak bisa dihubungi (' + r.status + '). Coba lagi beberapa saat lagi.');
+      return r.json();
+    }).then(function (j) {
+      if (!j || j.ok !== true) throw new Error((j && j.error) || 'Terjadi kesalahan. Coba lagi.');
+      return j.data;
+    }, function (e) {
+      if (e instanceof TypeError) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.');
+      throw e;
+    });
+  }
+
+  function buat(ok, no) {
+    return new Proxy({}, {
+      get: function (_, nama) {
+        if (nama === 'withSuccessHandler') return function (f) { return buat(f, no); };
+        if (nama === 'withFailureHandler') return function (f) { return buat(ok, f); };
+        if (typeof nama !== 'string') return undefined;
+        return function () {
+          panggil(nama, [].slice.call(arguments)).then(
+            function (d) { if (ok) ok(d); },
+            function (e) { if (no) no(e); else if (window.console) console.warn(e.message); });
+        };
+      }
+    });
+  }
+  window.google = { script: { run: buat(null, null) } };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var w = document.querySelector('header .wrap');
+    if (!w) return;
+    var a = document.createElement('a');
+    a.href = './#layanan';
+    a.textContent = '← Website komisariat';
+    a.setAttribute('style', 'display:inline-block;color:#DCE4FF;font-size:14px;font-weight:600;text-decoration:none;margin-bottom:8px;min-height:24px');
+    w.insertBefore(a, w.firstChild);
+  });
+})();
+</script>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Layanan Surat — GMKI Komisariat FK-FKG Unhas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#1840B0;--deep:#0B1A4F;--ink:#0E1630;--mut:#55607E;--line:#DDE3F0;--bg:#fff;--bg2:#F3F6FD;--sky:#E6ECFF;--red:#C8322A;--green:#18794E;--amber:#F5B700}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg2);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding-inline:16px}
+header{background:var(--blue);color:#fff;padding:22px 0 0}
+header h1{margin:0;font-size:clamp(24px,4vw,32px);line-height:1.15;font-weight:800}
+header p{margin:6px 0 16px;color:#DCE4FF;font-size:15px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:transparent;color:#DCE4FF;font-weight:700;font-size:15px;font-family:inherit;padding:12px 16px;border-radius:10px 10px 0 0;cursor:pointer;min-height:44px}
+.tabs button.on{background:var(--bg2);color:var(--blue)}
+main{padding:22px 0 40px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+h2{font-size:20px;margin:0 0 6px;font-weight:800}
+h3{font-size:16px;margin:0 0 10px;font-weight:800;color:var(--blue)}
+.mut{color:var(--mut)}.small{font-size:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+label i{color:var(--red);font-style:normal}
+.hint{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:-2px;margin-bottom:6px}
+input[type=text],input[type=email],input[type=tel],input[type=date],select,textarea{width:100%;min-height:46px;font-size:16px;font-family:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:96px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid #6E8CFF;outline-offset:1px}
+.bad{border-color:var(--red)!important;background:#FFF6F5!important}
+.er{display:block;color:var(--red);font-size:13px;min-height:0;margin-top:4px}
+.er:empty{display:none}
+.checks{display:flex;gap:18px;flex-wrap:wrap}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;cursor:pointer}
+.check input{width:20px;height:20px;margin-top:2px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--blue);background:var(--blue);color:#fff;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer}
+.btn.line{background:#fff;color:var(--blue)}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1 1 200px}
+.verif{background:var(--sky);border-radius:14px;padding:16px;margin-top:6px}
+.msg{padding:12px 14px;border-radius:10px;font-size:14px;margin-top:12px}
+.msg.ok{background:#E3F5EC;color:#0D4F33}.msg.no{background:#FDECEC;color:#8A1C17}.msg.info{background:var(--sky);color:var(--deep)}
+.sukses{text-align:center;padding:30px 20px}
+.sukses .kode{font-size:34px;font-weight:800;color:var(--blue);letter-spacing:1px;margin:8px 0}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;background:var(--sky);color:var(--blue)}
+.pill.ditinjau{background:var(--amber);color:#3A2A00}.pill.disetujui{background:var(--blue);color:#fff}.pill.selesai{background:var(--green);color:#fff}.pill.ditolak{background:var(--red);color:#fff}
+.hasil{margin-top:14px;padding:16px;border-radius:12px;background:var(--bg2);font-size:15px}
+.hasil dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
+.hasil dt{color:var(--mut)}.hasil dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+ol.steps{list-style:none;padding:0;margin:0;display:grid;gap:10px;counter-reset:s}
+ol.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;padding:12px;border-radius:12px;background:var(--bg2)}
+ol.steps li::before{content:counter(s);flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;font-size:14px}
+ol.steps b{display:block}
+.capt{font-weight:800;font-size:18px;color:var(--blue)}
+footer{color:var(--mut);font-size:13px;text-align:center;padding:0 0 30px}
+.sec-title{display:flex;align-items:center;gap:10px;margin:6px 0 12px}
+.sec-title span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--sky);color:var(--blue);font-weight:800;font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Layanan Surat</h1>
+    <p>GMKI Cabang Makassar Komisariat FK-FKG Universitas Hasanuddin</p>
+    <nav class="tabs" aria-label="Menu layanan">
+      <button class="on" data-tab="ajukan">Ajukan surat</button>
+      <button data-tab="status">Status &amp; riwayat</button>
+      <button data-tab="panduan">Panduan</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+<section id="t-ajukan">
+  <div id="form-wrap">
+  <div class="card">
+    <h2>Ajukan permohonan surat</h2>
+    <p class="mut small">Setiap permohonan ditinjau Sekretaris sebelum surat dibuat. Nomor surat diberikan otomatis setelah disetujui, jadi tidak perlu diisi. Kolom bertanda <span style="color:var(--red)">*</span> wajib diisi.</p>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><span>1</span><h3 style="margin:0">Data pemohon</h3></div>
+    <div class="grid">
+      <div><label for="nama">Nama lengkap <i>*</i></label><input type="text" id="nama" autocomplete="name"><span class="er" id="e-nama"></span></div>
+      <div><label for="email">Email <i>*</i></label><input type="email" id="email" autocomplete="email" placeholder="nama@gmail.com"><span class="er" id="e-email"></span></div>
+      <div><label for="wa">Nomor WhatsApp <i>*</i></label><input type="tel" id="wa" inputmode="tel" placeholder="081234567890"><span class="er" id="e-wa"></span></div>
+      <div><label for="atas">Surat atas nama <i>*</i></label><select id="atas"><option value="">Memuat…</option></select><span class="er" id="e-atas"></span></div>
+      <div><label for="jabatan">Jabatan Anda <i>*</i></label><input type="text" id="jabatan" placeholder="Ketua Panitia, Sekretaris Panitia, …"><span class="er" id="e-jabatan"></span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><span>2</span><h3 style="margin:0">Isi surat</h3></div>
+    <div class="grid">
+      <div><label for="kegiatan">Nama kegiatan <i>*</i></label><input type="text" id="kegiatan" placeholder="Bakti Sosial 2027"><span class="er" id="e-kegiatan"></span></div>
+      <div><label for="jenis">Jenis surat <i>*</i></label><select id="jenis"><option value="">Memuat…</option></select><span class="er" id="e-jenis"></span></div>
+      <div><label for="perihal">Perihal <i>*</i></label><input type="text" id="perihal" placeholder="Permohonan Peminjaman Ruangan"><span class="er" id="e-perihal"></span></div>
+      <div><label for="tujuan">Tujuan surat (Kepada Yth.) <i>*</i></label><input type="text" id="tujuan" placeholder="Wakil Dekan Bidang Kemahasiswaan FK Unhas"><span class="er" id="e-tujuan"></span></div>
+      <div><label for="alamat">Alamat tujuan (baris "di-")</label><input type="text" id="alamat" placeholder="Kosongkan jika cukup &quot;Tempat&quot;"></div>
+      <div><label for="lampiran">Lampiran</label><input type="text" id="lampiran" placeholder="1 (satu) berkas proposal"></div>
+    </div>
+    <div style="margin-top:14px"><label for="isi">Isi permohonan <i>*</i></label>
+      <span class="hint">Lanjutkan kalimat "…maka melalui surat ini kami …". Contoh: bermaksud meminjam Ruang Seminar Lt. 2 beserta LCD dan pengeras suara.</span>
+      <textarea id="isi"></textarea><span class="er" id="e-isi"></span></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><span>3</span><h3 style="margin:0">Waktu &amp; tempat kegiatan</h3></div>
+    <div class="grid">
+      <div><label for="lokasi">Lokasi kegiatan <i>*</i></label><input type="text" id="lokasi" placeholder="Ruang Seminar Lt. 2 FK Unhas"><span class="er" id="e-lokasi"></span></div>
+      <div><label for="tanggal">Tanggal kegiatan <i>*</i></label><input type="date" id="tanggal"><span class="er" id="e-tanggal"></span></div>
+      <div><label for="waktu">Waktu kegiatan <i>*</i></label><input type="text" id="waktu" placeholder="09.00 WITA - selesai"><span class="er" id="e-waktu"></span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title"><span>4</span><h3 style="margin:0">Pengiriman &amp; pernyataan</h3></div>
+    <label>Surat dikirim melalui <i>*</i></label>
+    <div class="checks"><label class="check"><input type="checkbox" name="kirim" value="Email" checked> Email</label><label class="check"><input type="checkbox" name="kirim" value="WhatsApp"> WhatsApp</label></div>
+    <span class="er" id="e-kirim"></span>
+    <label class="check" style="margin-top:14px"><input type="checkbox" id="setuju"> Saya menyatakan data di atas benar dan surat hanya akan digunakan untuk kegiatan GMKI Komisariat FK-FKG Unhas.</label>
+    <span class="er" id="e-setuju"></span>
+
+    <div class="verif">
+      <label for="kodev">Verifikasi email <i>*</i></label>
+      <span class="hint">Untuk mencegah penyalahgunaan, kami kirim kode 6 angka ke email Anda.</span>
+      <div class="row">
+        <div><button class="btn line" type="button" id="b-kode" style="width:100%">Kirim kode ke email</button></div>
+        <div><input type="text" id="kodev" inputmode="numeric" maxlength="6" placeholder="Kode 6 angka" autocomplete="one-time-code"></div>
+      </div>
+      <span class="er" id="e-kodev"></span>
+      <div id="m-kode"></div>
+    </div>
+
+    <div class="row" style="margin-top:18px">
+      <button class="btn" type="button" id="b-ajukan">Ajukan permohonan</button>
+      <button class="btn line" type="button" id="b-reset">Kosongkan</button>
+    </div>
+    <div id="m-ajukan"></div>
+  </div>
+  </div>
+
+  <div id="sukses" class="card sukses" hidden>
+    <h2>Permohonan terkirim</h2>
+    <p class="mut">Simpan kode permohonan Anda:</p>
+    <div class="kode" id="s-kode">PS-0000</div>
+    <p><span class="pill ditinjau">Sedang ditinjau</span></p>
+    <p class="small mut">Konfirmasi juga dikirim ke email Anda. Cek perkembangan di menu "Status &amp; riwayat".</p>
+    <div class="row" style="justify-content:center;margin-top:10px">
+      <button class="btn" type="button" id="b-cek-sukses">Cek status</button>
+      <button class="btn line" type="button" id="b-baru">Ajukan surat lain</button>
+    </div>
+  </div>
+</section>
+
+<section id="t-status" hidden>
+  <div class="card">
+    <h2>Cek status atau keaslian surat</h2>
+    <p class="mut small">Masukkan kode permohonan (contoh PS-0001) atau nomor surat lengkap untuk memastikan surat itu benar diterbitkan komisariat.</p>
+    <div class="row">
+      <div><label for="q">Kode permohonan / nomor surat</label><input type="text" id="q" placeholder="PS-0001"></div>
+      <div style="flex:0 0 auto"><button class="btn" type="button" id="b-cek">Cek</button></div>
+    </div>
+    <span class="er" id="e-q"></span>
+    <div id="hasil"></div>
+  </div>
+
+  <div class="card">
+    <h2>Kirim ulang PDF surat</h2>
+    <p class="mut small">PDF hanya dikirim ke email yang dipakai saat mengajukan.</p>
+    <div class="row">
+      <div><label for="u-kode">Kode permohonan</label><input type="text" id="u-kode" placeholder="PS-0001"></div>
+      <div><label for="u-jawab">Pertanyaan keamanan: <span class="capt" id="u-soal">…</span></label><input type="text" id="u-jawab" inputmode="numeric" placeholder="Jawaban"></div>
+      <div style="flex:0 0 auto"><button class="btn" type="button" id="b-ulang">Kirim ke email</button></div>
+    </div>
+    <div id="m-ulang"></div>
+  </div>
+
+  <div class="card">
+    <h2>Riwayat permohonan saya</h2>
+    <p class="mut small">Daftar semua permohonan Anda beserta status dan nomor surat dikirim ke email Anda.</p>
+    <div class="row">
+      <div><label for="r-email">Email yang dipakai</label><input type="email" id="r-email" placeholder="nama@gmail.com"></div>
+      <div><label for="r-jawab">Pertanyaan keamanan: <span class="capt" id="r-soal">…</span></label><input type="text" id="r-jawab" inputmode="numeric" placeholder="Jawaban"></div>
+      <div style="flex:0 0 auto"><button class="btn" type="button" id="b-riwayat">Kirim riwayat</button></div>
+    </div>
+    <div id="m-riwayat"></div>
+  </div>
+</section>
+
+<section id="t-panduan" hidden>
+  <div class="card">
+    <h2>Alur permohonan surat</h2>
+    <ol class="steps" style="margin-top:12px">
+      <li><div><b>Isi formulir &amp; verifikasi email</b><span class="small mut">Lengkapi data, minta kode verifikasi, lalu ajukan. Anda menerima kode permohonan (PS-xxxx).</span></div></li>
+      <li><div><b>Sedang ditinjau</b><span class="small mut">Sekretaris memeriksa kelengkapan dan kepantasan permohonan.</span></div></li>
+      <li><div><b>Disetujui</b><span class="small mut">Nomor surat resmi diberikan otomatis. Surat kepanitiaan memakai urutan nomor milik kepanitiaan itu sendiri.</span></div></li>
+      <li><div><b>Selesai</b><span class="small mut">Surat yang sudah ditandatangani dikirim dalam bentuk PDF ke email (dan WhatsApp bila dipilih).</span></div></li>
+    </ol>
+  </div>
+  <div class="card">
+    <h2>Ketentuan</h2>
+    <ul class="small" style="margin:8px 0 0;padding-left:20px">
+      <li>Surat hanya untuk kegiatan resmi GMKI Komisariat FK-FKG Unhas dan kepanitiaannya.</li>
+      <li>Ajukan paling lambat 3 hari sebelum surat dibutuhkan.</li>
+      <li>Permohonan yang tidak lengkap atau tidak sesuai dapat ditolak; alasannya dikirim ke email Anda.</li>
+      <li>Jangan mengubah isi atau nomor surat yang sudah diterbitkan.</li>
+    </ul>
+    <p class="small mut" id="kontak" style="margin-top:12px"></p>
+  </div>
+</section>
+
+</main>
+<footer>Sekretariat GMKI Cabang Makassar Komisariat FK-FKG Unhas · Ut Omnes Unum Sint</footer>
+
+<script>
+(function () {
+  var run = google.script.run;
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+  function err(id, m) {
+    var e = document.getElementById('e-' + id); if (e) e.textContent = m || '';
+    var f = document.getElementById(id); if (f && f.classList) f.classList.toggle('bad', !!m);
+  }
+  function pesan(id, jenis, teks) { $('#' + id).innerHTML = teks ? '<div class="msg ' + jenis + '">' + esc(teks) + '</div>' : ''; }
+  function gagal(id, btn, label) { return function (e) { pesan(id, 'no', (e && e.message) || String(e)); if (btn) { btn.disabled = false; btn.textContent = label; } }; }
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var WAJIB = ['nama', 'email', 'wa', 'atas', 'jabatan', 'kegiatan', 'jenis', 'perihal', 'tujuan', 'isi', 'lokasi', 'tanggal', 'waktu'];
+
+  function tampil(t) {
+    ['ajukan', 'status', 'panduan'].forEach(function (x) { $('#t-' + x).hidden = x !== t; });
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
+    if (t === 'status') { captcha('u'); captcha('r'); }
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tampil(b.getAttribute('data-tab')); }); });
+
+  run.withSuccessHandler(function (d) {
+    $('#atas').innerHTML = '<option value="">Pilih…</option>' + d.kepanitiaan.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('');
+    $('#jenis').innerHTML = '<option value="">Pilih…</option>' + d.jenis.map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('');
+    if (d.kontak) $('#kontak').textContent = 'Butuh bantuan? Hubungi Sekretariat: ' + d.kontak;
+  }).withFailureHandler(gagal('m-ajukan')).dataAwal();
+
+  document.addEventListener('input', function (e) { if (e.target && e.target.id) { err(e.target.id, ''); } });
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.name === 'kirim') err('kirim', '');
+    if (e.target && e.target.id) err(e.target.id, '');
+  });
+
+  function periksa() {
+    var pertama = null;
+    WAJIB.forEach(function (k) { if (!val(k)) { err(k, 'Wajib diisi.'); pertama = pertama || k; } });
+    if (val('email') && !EMAIL.test(val('email'))) { err('email', 'Format email tidak valid.'); pertama = pertama || 'email'; }
+    if (val('wa') && val('wa').replace(/\D/g, '').length < 9) { err('wa', 'Nomor WhatsApp tidak valid.'); pertama = pertama || 'wa'; }
+    if (!document.querySelectorAll('input[name=kirim]:checked').length) { err('kirim', 'Pilih minimal satu cara pengiriman.'); pertama = pertama || 'kirim'; }
+    if (!$('#setuju').checked) { err('setuju', 'Centang pernyataan ini untuk melanjutkan.'); pertama = pertama || 'setuju'; }
+    if (pertama) { var el = document.getElementById(pertama) || document.getElementById('e-' + pertama); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); if (el && el.focus) el.focus(); }
+    return !pertama;
+  }
+
+  var bKode = $('#b-kode'), tunggu = 0;
+  bKode.addEventListener('click', function () {
+    if (!EMAIL.test(val('email'))) { err('email', 'Isi email yang valid terlebih dahulu.'); $('#email').focus(); return; }
+    bKode.disabled = true; bKode.textContent = 'Mengirim…';
+    run.withSuccessHandler(function () {
+      pesan('m-kode', 'ok', 'Kode dikirim ke ' + val('email') + '. Periksa juga folder spam. Kode berlaku 15 menit.');
+      tunggu = 60;
+      var t = setInterval(function () {
+        tunggu--; bKode.textContent = 'Kirim ulang (' + tunggu + ' dtk)';
+        if (tunggu <= 0) { clearInterval(t); bKode.disabled = false; bKode.textContent = 'Kirim ulang kode'; }
+      }, 1000);
+    }).withFailureHandler(gagal('m-kode', bKode, 'Kirim kode ke email')).kirimKodeVerifikasi(val('email'));
+  });
+
+  var bAjukan = $('#b-ajukan');
+  bAjukan.addEventListener('click', function () {
+    pesan('m-ajukan', '', '');
+    if (!periksa()) { pesan('m-ajukan', 'no', 'Masih ada kolom yang perlu dilengkapi.'); return; }
+    if (!/^\d{6}$/.test(val('kodev'))) { err('kodev', 'Masukkan 6 angka kode verifikasi dari email.'); $('#kodev').focus(); return; }
+    var d = {};
+    WAJIB.concat(['alamat', 'lampiran']).forEach(function (k) { d[k] = val(k); });
+    d.kirim = [].slice.call(document.querySelectorAll('input[name=kirim]:checked')).map(function (x) { return x.value; });
+    d.setuju = $('#setuju').checked;
+    d.kodeVerifikasi = val('kodev');
+    bAjukan.disabled = true; bAjukan.textContent = 'Mengirim…';
+    run.withSuccessHandler(function (r) {
+      bAjukan.disabled = false; bAjukan.textContent = 'Ajukan permohonan';
+      $('#s-kode').textContent = r.kode; $('#q').value = r.kode; $('#u-kode').value = r.kode;
+      $('#form-wrap').hidden = true; $('#sukses').hidden = false; window.scrollTo(0, 0);
+    }).withFailureHandler(gagal('m-ajukan', bAjukan, 'Ajukan permohonan')).ajukan(d);
+  });
+
+  function kosongkan() {
+    document.querySelectorAll('#form-wrap input[type=text],#form-wrap input[type=email],#form-wrap input[type=tel],#form-wrap input[type=date],#form-wrap textarea').forEach(function (x) { x.value = ''; });
+    document.querySelectorAll('#form-wrap select').forEach(function (x) { x.selectedIndex = 0; });
+    $('#setuju').checked = false;
+    WAJIB.concat(['kirim', 'setuju', 'kodev']).forEach(function (k) { err(k, ''); });
+    pesan('m-ajukan', '', ''); pesan('m-kode', '', '');
+  }
+  $('#b-reset').addEventListener('click', kosongkan);
+  $('#b-baru').addEventListener('click', function () { kosongkan(); $('#sukses').hidden = true; $('#form-wrap').hidden = false; });
+  $('#b-cek-sukses').addEventListener('click', function () { tampil('status'); cek(); });
+
+  var KELAS = { 'Sedang ditinjau': 'ditinjau', 'Disetujui': 'disetujui', 'Selesai': 'selesai', 'Ditolak': 'ditolak' };
+  var bCek = $('#b-cek');
+  function cek() {
+    if (!val('q')) { err('q', 'Masukkan kode permohonan atau nomor surat.'); return; }
+    bCek.disabled = true; $('#hasil').innerHTML = '<div class="msg info">Mencari…</div>';
+    run.withSuccessHandler(function (r) {
+      bCek.disabled = false;
+      if (!r) { $('#hasil').innerHTML = '<div class="msg no">Tidak ditemukan. Periksa kembali kode atau nomor surat. Jika nomor surat tidak terdaftar, surat tersebut tidak diterbitkan melalui sistem ini.</div>'; return; }
+      var baris = [['Kode', r.kode], ['Atas nama', r.atas], ['Masuk', r.masuk], ['Nomor surat', r.nomor || '-'], ['Perihal', r.perihal], ['Diperbarui', r.diperbarui]]
+        .filter(function (x) { return x[1]; }).map(function (x) { return '<dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd>'; }).join('');
+      var ket = { 'Sedang ditinjau': 'Permohonan sedang diperiksa Sekretaris.', 'Disetujui': 'Nomor surat sudah diberikan; surat sedang disiapkan dan ditandatangani.', 'Selesai': 'Surat sudah dikirim. Gunakan "Kirim ulang PDF" bila belum menerima.', 'Ditolak': 'Permohonan tidak diproses. Alasan dikirim ke email pemohon.' }[r.status] || '';
+      $('#hasil').innerHTML = '<div class="hasil"><span class="pill ' + (KELAS[r.status] || '') + '">' + esc(r.status) + '</span><p style="margin:10px 0 0">' + esc(ket) + '</p><dl>' + baris + '</dl></div>';
+    }).withFailureHandler(function (e) { bCek.disabled = false; $('#hasil').innerHTML = '<div class="msg no">' + esc(e.message || e) + '</div>'; }).cekStatus(val('q'));
+  }
+  bCek.addEventListener('click', cek);
+  $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter') cek(); });
+
+  var token = {};
+  function captcha(p) {
+    $('#' + p + '-soal').textContent = '…';
+    run.withSuccessHandler(function (c) { token[p] = c.token; $('#' + p + '-soal').textContent = c.soal; $('#' + p + '-jawab').value = ''; }).buatCaptcha();
+  }
+  var bUlang = $('#b-ulang');
+  bUlang.addEventListener('click', function () {
+    if (!val('u-kode')) { pesan('m-ulang', 'no', 'Masukkan kode permohonan.'); return; }
+    if (!val('u-jawab')) { pesan('m-ulang', 'no', 'Jawab pertanyaan keamanan.'); return; }
+    bUlang.disabled = true;
+    run.withSuccessHandler(function (m) { bUlang.disabled = false; pesan('m-ulang', 'ok', m); captcha('u'); })
+      .withFailureHandler(function (e) { bUlang.disabled = false; pesan('m-ulang', 'no', e.message || e); captcha('u'); })
+      .kirimUlangPdf(val('u-kode'), token.u, val('u-jawab'));
+  });
+  var bRiw = $('#b-riwayat');
+  bRiw.addEventListener('click', function () {
+    if (!EMAIL.test(val('r-email'))) { pesan('m-riwayat', 'no', 'Masukkan email yang valid.'); return; }
+    if (!val('r-jawab')) { pesan('m-riwayat', 'no', 'Jawab pertanyaan keamanan.'); return; }
+    bRiw.disabled = true;
+    run.withSuccessHandler(function (m) { bRiw.disabled = false; pesan('m-riwayat', 'ok', m); captcha('r'); })
+      .withFailureHandler(function (e) { bRiw.disabled = false; pesan('m-riwayat', 'no', e.message || e); captcha('r'); })
+      .kirimRiwayat(val('r-email'), token.r, val('r-jawab'));
+  });
+})();
+</script>
+</body>
+</html>

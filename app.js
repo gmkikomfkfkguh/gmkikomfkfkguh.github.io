@@ -197,6 +197,8 @@ const btn = (href, text, cls = "line", ext = true) => href
   ? `<a class="btn ${cls}" href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${esc(text)}</a>`
   : `<span class="btn ${cls}" aria-disabled="true">${esc(text)} · segera</span>`;
 const empty = t => `<div class="empty">${esc(t)}</div>`;
+// Formulir dibuka di halaman website sendiri (tanpa login Google); aktif bila link Apps Script-nya sudah diisi.
+const formulir = (kunci, halaman) => url(S[kunci]) ? halaman : "";
 const sec = (inner, cls = "") => `<section class="band ${cls}"><div class="wrap">${inner}</div></section>`;
 const head = (h, extra = "") => `<div class="head"><h2>${esc(h)}</h2>${extra}</div>`;
 const upcoming = () => D.agenda.filter(a => pd(a.tanggal) >= today());
@@ -546,8 +548,8 @@ const STP = {"Sedang ditinjau": "amber", "Disetujui": "Berjalan", "Selesai": "Se
 function services(full = true) {
   const wa = String(S.whatsapp || "").replace(/\D/g, "").replace(/^0/, "62");
   return `<div class="grid svc">
-    ${full ? `<div class="card"><h3>Permohonan surat</h3><p class="small mut">Ajukan surat atas nama pengurus atau kepanitiaan. Setiap permohonan ditinjau Sekretaris, dan statusnya bisa dicek dengan kode permohonan.</p><div class="row">${btn(url(S.link_form_surat), "Ajukan permohonan", "blue")}<a href="#layanan" class="small">Cek status →</a></div></div>` : ""}
-    ${full ? `<div class="card"><h3>Peminjaman barang</h3><p class="small mut">Pinjam barang inventaris komisariat untuk kegiatan, gratis. Ajukan paling lambat 2 hari sebelum tanggal pakai.</p><div class="row">${btn(url(S.link_form_pinjam), "Ajukan peminjaman", "blue")}<a href="#layanan" class="small">Lihat barang &amp; cek status →</a></div></div>` : ""}
+    ${full ? `<div class="card"><h3>Permohonan surat</h3><p class="small mut">Ajukan surat atas nama pengurus atau kepanitiaan. Setiap permohonan ditinjau Sekretaris, dan statusnya bisa dicek dengan kode permohonan.</p><div class="row">${btn(formulir("link_form_surat", "surat.html"), "Ajukan permohonan", "blue", false)}<a href="#layanan" class="small">Cek status →</a></div></div>` : ""}
+    ${full ? `<div class="card"><h3>Peminjaman barang</h3><p class="small mut">Pinjam barang inventaris komisariat untuk kegiatan, gratis. Ajukan paling lambat 2 hari sebelum tanggal pakai.</p><div class="row">${btn(formulir("link_form_pinjam", "pinjam.html"), "Ajukan peminjaman", "blue", false)}<a href="#layanan" class="small">Lihat barang &amp; cek status →</a></div></div>` : ""}
     <div class="card"><h3>Pendaftaran anggota</h3><p class="small mut">Pendaftaran dan kartu anggota digital GMKI melalui platform resmi GMKI pusat.</p>${btn(url(S.link_daftar_anggota), "Daftar di gmki.or.id")}</div>
     <div class="card"><h3>Hubungi sekretariat</h3><p class="small">${esc(S.email || "")}${S.whatsapp ? "<br>WA " + esc(S.whatsapp) : ""}${S.instagram ? "<br>Instagram @" + esc(String(S.instagram).replace(/^@/, "")) : ""}</p>${wa ? btn("https://wa.me/" + wa, "Chat WhatsApp") : ""}</div>
     <div class="card"><h3>Area pengurus</h3><p class="small mut">Agenda surat, data anggota, dan kas. Hanya terbuka untuk akun pengurus.</p>${btn(url(S.link_area_pengurus), "Buka Google Drive")}</div>
@@ -563,11 +565,11 @@ V.layanan = () => sec(`<h1>Layanan</h1>
       <li><b>Surat dibuat</b><span>Nomor resmi diberikan, lalu surat diperiksa dan ditandatangani.</span></li>
       <li><b>Dikirim</b><span>PDF surat dikirim ke email atau WhatsApp Anda.</span></li>
     </ol>
-    <div class="row">${btn(url(S.link_form_surat), "Ajukan permohonan", "blue")}</div>
+    <div class="row">${btn(formulir("link_form_surat", "surat.html"), "Ajukan permohonan", "blue", false)}</div>
     <form id="cek" class="cek" novalidate>
       <label for="kode">Cek status permohonan</label>
       <div class="row"><input id="kode" name="kode" placeholder="Contoh: PS-0001" autocomplete="off" inputmode="text"><button class="btn blue" type="submit">Cek</button></div>
-      <p class="small mut">Kode yang sama juga bisa dipakai pihak penerima untuk memastikan keaslian nomor surat. Kirim ulang PDF dan riwayat permohonan tersedia di halaman Layanan Surat, menu "Status & riwayat"${url(S.link_form_surat) ? ` (<a href="${esc(url(S.link_form_surat))}" target="_blank" rel="noopener">buka</a>)` : ""}.</p>
+      <p class="small mut">Kode yang sama juga bisa dipakai pihak penerima untuk memastikan keaslian nomor surat. Kirim ulang PDF dan riwayat permohonan tersedia di halaman Layanan Surat, menu "Status & riwayat"${formulir("link_form_surat", "surat.html") ? ` (<a href="surat.html">buka</a>)` : ""}.</p>
       <div id="hasil" aria-live="polite"></div>
     </form>
   </section>` + pinjamSection())
@@ -604,8 +606,8 @@ function pinjamSection() {
     <h3>Barang yang bisa dipinjam</h3>
     <p class="small mut">Ketersediaan hari ini. Ketersediaan untuk tanggal lain diperiksa saat mengisi formulir.</p>
     ${D.katalog.length ? `<div class="barang-grid">${D.katalog.map(barangCard).join("")}</div>` : empty("Daftar barang belum tersedia. Hubungi Sekretariat untuk informasi peminjaman.")}
-    <div class="row" style="margin-top:18px">${btn(url(S.link_form_pinjam), "Ajukan peminjaman", "blue")}${tp ? btn(tp, "Template surat permohonan") : ""}${tn ? btn(tn, "Template surat pernyataan") : ""}</div>
-    <p class="small mut" style="margin-top:10px">Formulir tidak terbuka atau muncul tulisan "Sorry, unable to open the file"? Biasanya karena browser sedang login dengan lebih dari satu akun Google. Buka website ini lewat tab samaran (incognito)${cad ? `, atau <a href="${esc(cad)}" target="_blank" rel="noopener">pakai formulir cadangan</a>` : ""}.</p>
+    <div class="row" style="margin-top:18px">${btn(formulir("link_form_pinjam", "pinjam.html"), "Ajukan peminjaman", "blue", false)}${tp ? btn(tp, "Template surat permohonan") : ""}${tn ? btn(tn, "Template surat pernyataan") : ""}</div>
+    ${cad ? `<p class="small mut" style="margin-top:10px">Formulir tidak bisa dibuka? <a href="${esc(cad)}" target="_blank" rel="noopener">Pakai formulir cadangan</a>.</p>` : ""}
     <form id="cek-pinjam" class="cek" novalidate>
       <label for="kode-pinjam">Cek status peminjaman</label>
       <div class="row"><input id="kode-pinjam" name="kode-pinjam" placeholder="Contoh: PJM-2701-001" autocomplete="off" inputmode="text"><button class="btn blue" type="submit">Cek</button></div>

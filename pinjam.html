@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<script src="config.js"></script>
+<script>window.KUNCI_API = "link_form_pinjam";
+// Penghubung formulir di website ke Apps Script — menggantikan google.script.run.
+// Permintaan dikirim tanpa cookie (credentials: 'omit'), jadi login Google pengunjung tidak ikut terbawa
+// dan formulir tetap jalan walau browser login dengan banyak akun Google.
+(function () {
+  var KUNCI = window.KUNCI_API; // diisi saat build: 'link_form_pinjam' atau 'link_form_surat'
+  var POLA = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
+
+  function csv(teks) {
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < teks.length; i++) {
+      var ch = teks[i];
+      if (q) {
+        if (ch === '"' && teks[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') q = false;
+        else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else if (ch !== '\r') cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  var alamat = (function () {
+    var sid = (window.PORTAL_CONFIG || {}).sheetId;
+    if (!sid) return Promise.reject(new Error('Website belum terhubung ke data komisariat. Hubungi Sekretariat.'));
+    return fetch('https://docs.google.com/spreadsheets/d/' + encodeURIComponent(sid) + '/gviz/tq?tqx=out:csv&sheet=Pengaturan', { credentials: 'omit' })
+      .then(function (r) { if (!r.ok) throw new Error('Pengaturan website tidak bisa dibaca (' + r.status + ').'); return r.text(); })
+      .then(function (t) {
+        var baris = csv(t).filter(function (r) { return String(r[0] || '').trim() === KUNCI; })[0];
+        var u = baris ? String(baris[1] || '').trim() : '';
+        if (!POLA.test(u)) throw new Error('Formulir belum diaktifkan. Hubungi Sekretariat.');
+        return u;
+      });
+  })();
+  alamat.catch(function () { });
+
+  function panggil(fn, args) {
+    return alamat.then(function (u) {
+      return fetch(u, { method: 'POST', credentials: 'omit', redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }) });
+    }).then(function (r) {
+      if (!r.ok) throw new Error('Server sedang tidak bisa dihubungi (' + r.status + '). Coba lagi beberapa saat lagi.');
+      return r.json();
+    }).then(function (j) {
+      if (!j || j.ok !== true) throw new Error((j && j.error) || 'Terjadi kesalahan. Coba lagi.');
+      return j.data;
+    }, function (e) {
+      if (e instanceof TypeError) throw new Error('Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.');
+      throw e;
+    });
+  }
+
+  function buat(ok, no) {
+    return new Proxy({}, {
+      get: function (_, nama) {
+        if (nama === 'withSuccessHandler') return function (f) { return buat(f, no); };
+        if (nama === 'withFailureHandler') return function (f) { return buat(ok, f); };
+        if (typeof nama !== 'string') return undefined;
+        return function () {
+          panggil(nama, [].slice.call(arguments)).then(
+            function (d) { if (ok) ok(d); },
+            function (e) { if (no) no(e); else if (window.console) console.warn(e.message); });
+        };
+      }
+    });
+  }
+  window.google = { script: { run: buat(null, null) } };
+
+  document.addEventListener('DOMContentLoaded', function () {
+    var w = document.querySelector('header .wrap');
+    if (!w) return;
+    var a = document.createElement('a');
+    a.href = './#layanan';
+    a.textContent = '← Website komisariat';
+    a.setAttribute('style', 'display:inline-block;color:#DCE4FF;font-size:14px;font-weight:600;text-decoration:none;margin-bottom:8px;min-height:24px');
+    w.insertBefore(a, w.firstChild);
+  });
+})();
+</script>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peminjaman Barang — GMKI Komisariat FK-FKG Unhas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--blue:#1840B0;--deep:#0B1A4F;--ink:#0E1630;--mut:#55607E;--line:#DDE3F0;--bg:#fff;--bg2:#F3F6FD;--sky:#E6ECFF;--red:#C8322A;--green:#18794E;--amber:#F5B700}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg2);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding-inline:16px}
+header{background:var(--blue);color:#fff;padding:22px 0 0}
+header h1{margin:0;font-size:clamp(24px,4vw,32px);line-height:1.15;font-weight:800}
+header p{margin:6px 0 16px;color:#DCE4FF;font-size:15px}
+.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:transparent;color:#DCE4FF;font-weight:700;font-size:15px;font-family:inherit;padding:12px 16px;border-radius:10px 10px 0 0;cursor:pointer;min-height:44px}
+.tabs button.on{background:var(--bg2);color:var(--blue)}
+main{padding:22px 0 40px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+h2{font-size:20px;margin:0 0 6px;font-weight:800}
+.mut{color:var(--mut)}.small{font-size:14px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+label{display:block;font-weight:700;font-size:14px;margin-bottom:6px}
+label i{color:var(--red);font-style:normal}
+.hint{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:-2px;margin-bottom:6px}
+input[type=text],input[type=email],input[type=tel],input[type=date],textarea{width:100%;min-height:46px;font-size:16px;font-family:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+input:focus,textarea:focus,button:focus-visible,.pilih input:focus-visible+span{outline:3px solid #6E8CFF;outline-offset:1px}
+.bad{border-color:var(--red)!important;background:#FFF6F5!important}
+.er{display:block;color:var(--red);font-size:13px;margin-top:4px}
+.er:empty{display:none}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;cursor:pointer;margin-bottom:10px}
+.check input{width:20px;height:20px;margin-top:3px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--blue);background:var(--blue);color:#fff;font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;text-decoration:none}
+.btn.line{background:#fff;color:var(--blue)}
+.btn.besar{width:100%;min-height:52px;font-size:16px}
+.btn:disabled{opacity:.55;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.row>div{flex:1 1 180px}
+.verif{background:var(--sky);border-radius:14px;padding:16px}
+.msg{padding:12px 14px;border-radius:10px;font-size:14px;margin-top:12px;white-space:pre-line}
+.msg.ok{background:#E3F5EC;color:#0D4F33}.msg.no{background:#FDECEC;color:#8A1C17}.msg.info{background:var(--sky);color:var(--deep)}
+.sec-title{display:flex;align-items:center;gap:10px;margin:0 0 14px}
+.sec-title span{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;font-size:14px}
+.sec-title h2{margin:0}
+.aturan{margin:8px 0 0;padding-left:20px;font-size:15px}
+.aturan li{margin-bottom:4px}
+.pilih{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.pilih label{margin:0;cursor:pointer}
+.pilih input{position:absolute;opacity:0;pointer-events:none}
+.pilih span{display:block;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-weight:700;background:#fff;min-height:46px}
+.pilih span small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.pilih input:checked+span{border-color:var(--blue);background:var(--sky);color:var(--deep)}
+.barang-list{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}
+.barang-kartu{display:grid;grid-template-columns:60px 1fr;gap:12px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:12px;background:#fff}
+.barang-kartu.dipilih{border-color:var(--blue);background:#F7F9FF}
+.thumb{width:60px;height:60px;border-radius:10px;background:var(--bg2);display:grid;place-items:center;overflow:hidden;color:#97A3C2}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.barang-kartu b{display:block;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.barang-kartu .mut{font-size:13px}
+.step{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.step .ctrl{display:flex;align-items:center;gap:6px}
+.step button{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--blue);background:#fff;color:var(--blue);font-size:22px;font-weight:700;cursor:pointer;line-height:1}
+.step button:disabled{opacity:.35;cursor:default}
+.step output{min-width:32px;text-align:center;font-weight:800;font-size:18px}
+.hitung{font-size:13px;color:var(--mut);margin-top:4px}
+.hitung.cukup{color:var(--green)}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--blue);min-height:32px}
+.unggah{display:block;border:1.5px dashed #AEBBDA;border-radius:12px;padding:14px;background:var(--bg2)}
+.unggah input{width:100%;font-family:inherit;font-size:15px}
+.tautan{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 12px;font-size:14px}
+.tautan a{color:var(--blue);font-weight:700}
+.capt{font-weight:800;font-size:18px;color:var(--blue);min-height:28px}
+.sukses{text-align:center;padding:30px 20px}
+.sukses .kode{font-size:34px;font-weight:800;color:var(--blue);letter-spacing:1px;margin:8px 0;overflow-wrap:anywhere}
+.sukses ol{text-align:left;max-width:520px;margin:16px auto;padding-left:20px}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:3px 12px;border-radius:999px;background:var(--sky);color:var(--blue)}
+.pill.ditinjau{background:var(--amber);color:#3A2A00}.pill.disetujui,.pill.dipinjam{background:var(--blue);color:#fff}.pill.selesai{background:var(--green);color:#fff}.pill.ditolak{background:var(--red);color:#fff}
+.hasil{margin-top:14px;padding:16px;border-radius:12px;background:var(--bg2);font-size:15px}
+.hasil dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0}
+.hasil dt{color:var(--mut)}.hasil dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+footer{color:var(--mut);font-size:13px;text-align:center;padding:0 16px 30px}
+@media (max-width:420px){.card{padding:16px}.pilih{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Peminjaman Barang</h1>
+    <p>GMKI Cabang Makassar Komisariat FK-FKG Universitas Hasanuddin</p>
+    <nav class="tabs" aria-label="Menu peminjaman">
+      <button class="on" data-tab="ajukan">Ajukan peminjaman</button>
+      <button data-tab="status">Cek status</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+<section id="t-ajukan">
+  <div id="form-ajukan">
+    <div class="card">
+      <h2>Sebelum mengajukan</h2>
+      <ul class="aturan">
+        <li>Ajukan <b>paling lambat 2 hari</b> sebelum tanggal pakai. Lama pinjam <b>maksimal 7 hari</b>.</li>
+        <li>Peminjaman <b>gratis</b>. Lampirkan <b>surat permohonan</b> (PDF, maksimal 10 MB).</li>
+        <li>Saat mengambil barang, serahkan <b>KTM penanggung jawab</b> sebagai jaminan dan <b>surat pernyataan ganti rugi</b> bertanda tangan.</li>
+        <li>Pengajuan dipertimbangkan Kabid terkait, lalu diputuskan Ketua atau Sekretaris Komisariat. Hasilnya dikirim ke email Anda.</li>
+      </ul>
+      <div id="m-awal"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>1</span><h2>Peminjam</h2></div>
+      <div class="pilih" role="radiogroup" aria-label="Jenis peminjam">
+        <label><input type="radio" name="jenis" value="Lembaga"><span>Lembaga / organisasi<small>Atas nama organisasi, kepanitiaan, atau instansi</small></span></label>
+        <label><input type="radio" name="jenis" value="Perorangan"><span>Perorangan<small>Atas nama pribadi, jelaskan keperluannya</small></span></label>
+      </div>
+      <span class="er" id="e-jenis"></span>
+      <div id="f-instansi" hidden style="margin-bottom:14px">
+        <label for="instansi">Nama lembaga / organisasi <i>*</i></label>
+        <input type="text" id="instansi" maxlength="150" autocomplete="organization" placeholder="Contoh: Panitia Bakti Sosial PMK FK Unhas">
+        <span class="er" id="e-instansi"></span>
+      </div>
+      <div class="grid">
+        <div><label for="pj">Nama penanggung jawab <i>*</i></label><input type="text" id="pj" maxlength="120" autocomplete="name"><span class="er" id="e-pj"></span></div>
+        <div><label for="email">Email <i>*</i></label><input type="email" id="email" maxlength="150" autocomplete="email" placeholder="nama@email.com"><span class="er" id="e-email"></span></div>
+        <div><label for="wa">Nomor WhatsApp <i>*</i></label><input type="tel" id="wa" maxlength="30" autocomplete="tel" placeholder="08xxxxxxxxxx"><span class="er" id="e-wa"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>2</span><h2>Tanggal</h2></div>
+      <div class="grid">
+        <div><label for="pakai">Tanggal pakai <i>*</i></label><span class="hint" id="h-pakai">Paling cepat 2 hari dari hari ini.</span><input type="date" id="pakai"><span class="er" id="e-pakai"></span></div>
+        <div><label for="kembali">Tanggal kembali <i>*</i></label><span class="hint">Maksimal 7 hari termasuk tanggal pakai.</span><input type="date" id="kembali"><span class="er" id="e-kembali"></span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>3</span><h2>Barang</h2></div>
+      <p class="mut small" style="margin:0 0 12px">Tekan + untuk memilih jumlah. Ketersediaan diperiksa sesuai tanggal yang Anda pilih.</p>
+      <div class="barang-list" id="barang"><p class="mut">Memuat daftar barang…</p></div>
+      <span class="er" id="e-barang"></span>
+      <div id="m-stok" aria-live="polite"></div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>4</span><h2>Keperluan</h2></div>
+      <label for="keperluan">Untuk apa barang dipinjam? <i>*</i></label>
+      <span class="hint">Sebutkan kegiatan, tempat, dan jumlah peserta bila ada.</span>
+      <textarea id="keperluan" maxlength="1500"></textarea>
+      <div class="hitung" id="n-keperluan">0 karakter — minimal 30</div>
+      <span class="er" id="e-keperluan"></span>
+      <details id="d-perpanjangan">
+        <summary>Ini perpanjangan dari peminjaman sebelumnya?</summary>
+        <label for="perpanjangan" style="margin-top:10px">Kode peminjaman sebelumnya</label>
+        <span class="hint">Tanggal pakai diisi sehari setelah tanggal kembali sebelumnya. Kosongkan jika bukan perpanjangan.</span>
+        <input type="text" id="perpanjangan" maxlength="20" placeholder="PJM-2701-001">
+        <span class="er" id="e-perpanjangan"></span>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>5</span><h2>Surat dan pernyataan</h2></div>
+      <div class="tautan" id="tautan"></div>
+      <label for="surat">Surat permohonan peminjaman (PDF) <i>*</i></label>
+      <span class="hint">Ditandatangani penanggung jawab (dan ketua lembaga bila atas nama lembaga). Maksimal 10 MB.</span>
+      <div class="unggah"><input type="file" id="surat" accept="application/pdf,.pdf"></div>
+      <div class="mut small" id="info-surat"></div>
+      <span class="er" id="e-surat"></span>
+      <div style="margin-top:16px">
+        <label class="check"><input type="checkbox" id="setuju"><span>Saya menyetujui aturan peminjaman dan bersedia menandatangani <b>surat pernyataan ganti rugi</b> saat mengambil barang.</span></label>
+        <span class="er" id="e-setuju"></span>
+        <label class="check"><input type="checkbox" id="ktm"><span>Saya bersedia menyerahkan <b>KTM penanggung jawab</b> sebagai jaminan selama barang dipinjam.</span></label>
+        <span class="er" id="e-ktm"></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="sec-title"><span>6</span><h2>Verifikasi dan kirim</h2></div>
+      <div class="verif">
+        <label for="jawaban">Pertanyaan keamanan: <span class="capt" id="soal"></span></label>
+        <div class="row">
+          <div><input type="text" id="jawaban" inputmode="numeric" maxlength="3" placeholder="Jawaban"><span class="er" id="e-jawaban"></span></div>
+          <div><button type="button" class="btn line" id="b-kode" style="width:100%">Kirim kode ke email</button></div>
+        </div>
+        <div id="m-kode" aria-live="polite"></div>
+        <label for="kodev" style="margin-top:14px">Kode verifikasi dari email <i>*</i></label>
+        <input type="text" id="kodev" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="6 angka">
+        <span class="er" id="e-kodev"></span>
+      </div>
+      <button type="button" class="btn besar" id="b-ajukan" style="margin-top:16px">Kirim pengajuan</button>
+      <div id="m-ajukan" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <div id="sukses" hidden>
+    <div class="card sukses">
+      <h2>Pengajuan terkirim</h2>
+      <p class="mut" style="margin:4px 0 0">Kode peminjaman Anda:</p>
+      <div class="kode" id="kode-sukses"></div>
+      <p class="mut small">Simpan kode ini. Rincian pengajuan juga dikirim ke email Anda.</p>
+      <ol class="small">
+        <li>Kabid terkait memberi pertimbangan (paling lambat 12 jam).</li>
+        <li>Ketua atau Sekretaris Komisariat memutuskan (paling lambat 24 jam).</li>
+        <li>Bila disetujui, Logistik menghubungi Anda. Bawa KTM penanggung jawab dan surat pernyataan ganti rugi saat mengambil barang.</li>
+      </ol>
+      <div class="row" style="justify-content:center">
+        <button type="button" class="btn" id="b-ke-status">Cek status</button>
+        <button type="button" class="btn line" id="b-lagi">Ajukan peminjaman lain</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="t-status" hidden>
+  <div class="card">
+    <h2>Cek status peminjaman</h2>
+    <p class="mut small" style="margin:0 0 12px">Masukkan kode dari email konfirmasi, contoh PJM-2701-001.</p>
+    <div class="row">
+      <div><label for="q">Kode peminjaman</label><input type="text" id="q" maxlength="20" placeholder="PJM-2701-001"></div>
+      <div style="flex:0 0 auto"><button type="button" class="btn" id="b-cek">Cek</button></div>
+    </div>
+    <div id="hasil" aria-live="polite"></div>
+  </div>
+</section>
+</main>
+<footer id="kontak"></footer>
+
+<script>
+(function () {
+  var run = google.script.run;
+  var BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var D = null, jml = {}, token = '', uji = 0, tStok = null;
+
+  function $(s) { return document.querySelector(s); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function val(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+  function err(id, m) {
+    var e = document.getElementById('e-' + id); if (e) e.textContent = m || '';
+    var f = document.getElementById(id); if (f && f.classList) f.classList.toggle('bad', !!m);
+  }
+  function pesan(id, jenis, teks) { $('#' + id).innerHTML = teks ? '<div class="msg ' + jenis + '">' + esc(teks) + '</div>' : ''; }
+  function pesanGalat(e) { return (e && e.message) || String(e || 'Terjadi kesalahan. Coba lagi.'); }
+  function tglUtc(t) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN; }
+  function tambahHari(t, n) { return new Date(tglUtc(t) + n * 864e5).toISOString().slice(0, 10); }
+  function tglIndo(t) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t || ''); return m ? (+m[3]) + ' ' + BULAN[+m[2] - 1] + ' ' + m[1] : t; }
+  function jenis() { var r = document.querySelector('input[name=jenis]:checked'); return r ? r.value : ''; }
+  function amanUrl(u) { return /^https:\/\//i.test(String(u || '')) ? String(u) : ''; }
+
+  /* ---------- tab ---------- */
+  function tampil(t) {
+    ['ajukan', 'status'].forEach(function (x) { $('#t-' + x).hidden = x !== t; });
+    document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === t); });
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tampil(b.getAttribute('data-tab')); }); });
+
+  /* ---------- data awal ---------- */
+  var IKON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/></svg>';
+  function gambarBarang() {
+    if (!D.barang.length) { $('#barang').innerHTML = '<p class="mut">Belum ada barang yang bisa dipinjam. Hubungi Logistik.</p>'; return; }
+    $('#barang').innerHTML = D.barang.map(function (b) {
+      var k = esc(b.kode), foto = amanUrl(b.foto);
+      return '<div class="barang-kartu" data-kartu="' + k + '">' +
+        '<div class="thumb">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : IKON) + '</div>' +
+        '<div><b>' + esc(b.nama) + '</b><span class="mut">' + esc(b.kategori || '') + (b.kategori ? ' · ' : '') + 'stok ' + esc(b.jumlah) + ' unit</span></div>' +
+        '<div class="step"><span class="mut small">Jumlah dipinjam</span><div class="ctrl">' +
+        '<button type="button" data-kurang="' + k + '" aria-label="Kurangi ' + esc(b.nama) + '">−</button>' +
+        '<output data-jumlah="' + k + '">0</output>' +
+        '<button type="button" data-tambah="' + k + '" aria-label="Tambah ' + esc(b.nama) + '">+</button></div></div></div>';
+    }).join('');
+    document.querySelectorAll('.thumb img').forEach(function (im) { im.addEventListener('error', function () { im.parentNode.innerHTML = IKON; }); });
+    perbaruiBarang();
+  }
+
+  run.withSuccessHandler(function (d) {
+    D = d;
+    gambarBarang();
+    if (d.minPakai) { $('#pakai').min = d.minPakai; $('#kembali').min = d.minPakai; $('#h-pakai').textContent = 'Paling cepat ' + tglIndo(d.minPakai) + ' (pengajuan paling lambat H-2).'; }
+    var t = [];
+    if (amanUrl(d.linkPermohonan)) t.push('<a href="' + esc(d.linkPermohonan) + '" target="_blank" rel="noopener">Unduh template surat permohonan</a>');
+    if (amanUrl(d.linkPernyataan)) t.push('<a href="' + esc(d.linkPernyataan) + '" target="_blank" rel="noopener">Lihat template surat pernyataan ganti rugi</a>');
+    $('#tautan').innerHTML = t.join('');
+    if (d.kontak) $('#kontak').textContent = 'Butuh bantuan? Hubungi ' + d.kontak + '.';
+  }).withFailureHandler(function (e) { pesan('m-awal', 'no', 'Daftar barang gagal dimuat: ' + pesanGalat(e) + ' Muat ulang halaman.'); }).dataAwal();
+
+  function captcha() {
+    $('#soal').textContent = ''; $('#b-kode').disabled = true;
+    run.withSuccessHandler(function (c) { token = c.token; $('#soal').textContent = c.soal; if (!tungguKode) $('#b-kode').disabled = false; })
+      .withFailureHandler(function () { $('#soal').textContent = '(gagal dimuat, muat ulang halaman)'; }).buatCaptcha();
+  }
+  var tungguKode = 0;
+  captcha();
+
+  /* ---------- isian ---------- */
+  document.querySelectorAll('input[name=jenis]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      $('#f-instansi').hidden = jenis() !== 'Lembaga';
+      err('jenis', ''); if (jenis() !== 'Lembaga') err('instansi', '');
+    });
+  });
+
+  function cekTanggal() {
+    var p = val('pakai'), k = val('kembali'), ok = true;
+    err('pakai', ''); err('kembali', '');
+    if (p) {
+      $('#kembali').min = p; $('#kembali').max = tambahHari(p, 6);
+      if (D && D.minPakai && p < D.minPakai) { err('pakai', 'Paling cepat ' + tglIndo(D.minPakai) + ' (pengajuan paling lambat H-2).'); ok = false; }
+    }
+    if (p && k) {
+      var hari = Math.round((tglUtc(k) - tglUtc(p)) / 864e5) + 1;
+      if (hari < 1) { err('kembali', 'Tanggal kembali tidak boleh sebelum tanggal pakai.'); ok = false; }
+      else if (hari > 7) { err('kembali', 'Lama pinjam maksimal 7 hari (paling lambat kembali ' + tglIndo(tambahHari(p, 6)) + ').'); ok = false; }
+    }
+    return ok && !!p && !!k;
+  }
+
+  function hitungKeperluan() {
+    var n = val('keperluan').length, el = $('#n-keperluan');
+    el.textContent = n + ' karakter' + (n < 30 ? ' — minimal 30' : '');
+    el.classList.toggle('cukup', n >= 30);
+  }
+
+  document.addEventListener('input', function (e) {
+    var id = e.target && e.target.id;
+    if (!id) return;
+    if (id === 'pakai' || id === 'kembali') { cekTanggal(); jadwalStok(); return; }
+    err(id, '');
+    if (id === 'keperluan') hitungKeperluan();
+  });
+  document.addEventListener('change', function (e) {
+    var id = e.target && e.target.id;
+    if (id === 'pakai' || id === 'kembali') { cekTanggal(); jadwalStok(); }
+    else if (id === 'setuju' || id === 'ktm') err(id, '');
+  });
+
+  /* ---------- barang ---------- */
+  function daftarDipilih() { return D ? D.barang.filter(function (b) { return jml[b.kode] > 0; }).map(function (b) { return { kode: b.kode, jumlah: jml[b.kode] }; }) : []; }
+  function perbaruiBarang() {
+    if (!D) return;
+    D.barang.forEach(function (b) {
+      var n = jml[b.kode] || 0, kartu = document.querySelector('[data-kartu="' + b.kode.replace(/"/g, '') + '"]');
+      if (!kartu) return;
+      kartu.querySelector('output').textContent = n;
+      kartu.classList.toggle('dipilih', n > 0);
+      kartu.querySelector('[data-kurang]').disabled = n <= 0;
+      kartu.querySelector('[data-tambah]').disabled = n >= Number(b.jumlah);
+    });
+  }
+  $('#barang').addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if (!t || !D) return;
+    var k = t.getAttribute('data-tambah') || t.getAttribute('data-kurang');
+    var b = D.barang.filter(function (x) { return x.kode === k; })[0];
+    if (!b) return;
+    var n = jml[k] || 0;
+    jml[k] = t.hasAttribute('data-tambah') ? Math.min(n + 1, Number(b.jumlah)) : Math.max(n - 1, 0);
+    err('barang', '');
+    perbaruiBarang();
+    jadwalStok();
+  });
+
+  function jadwalStok() {
+    clearTimeout(tStok);
+    tStok = setTimeout(function () {
+      var list = daftarDipilih(), p = val('pakai'), k = val('kembali');
+      if (!list.length || !cekTanggalDiam(p, k)) { pesan('m-stok', '', ''); return; }
+      var ke = ++uji;
+      run.withSuccessHandler(function (m) {
+        if (ke !== uji) return;
+        if (m && m.length) pesan('m-stok', 'no', m.join('\n'));
+        else pesan('m-stok', 'ok', 'Barang yang dipilih tersedia pada tanggal tersebut.');
+      }).withFailureHandler(function () { if (ke === uji) pesan('m-stok', '', ''); }).cekKetersediaan(list, p, k);
+    }, 400);
+  }
+  function cekTanggalDiam(p, k) {
+    if (!p || !k) return false;
+    var hari = Math.round((tglUtc(k) - tglUtc(p)) / 864e5) + 1;
+    return hari >= 1 && hari <= 7;
+  }
+
+  /* ---------- surat ---------- */
+  function cekSurat() {
+    var f = $('#surat').files[0];
+    $('#info-surat').textContent = '';
+    if (!f) { err('surat', 'Unggah surat permohonan dalam bentuk PDF.'); return false; }
+    var mb = f.size / 1048576;
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { err('surat', 'Berkas harus PDF.'); return false; }
+    if (f.size > 10485760) { err('surat', 'Ukuran berkas ' + mb.toFixed(1).replace('.', ',') + ' MB — maksimal 10 MB. Kompres PDF terlebih dahulu lalu unggah ulang.'); return false; }
+    err('surat', '');
+    $('#info-surat').textContent = f.name + ' · ' + (mb < 0.1 ? '< 0,1' : mb.toFixed(1).replace('.', ',')) + ' MB';
+    return true;
+  }
+  $('#surat').addEventListener('change', cekSurat);
+
+  /* ---------- verifikasi ---------- */
+  var bKode = $('#b-kode');
+  bKode.addEventListener('click', function () {
+    if (!EMAIL.test(val('email'))) { err('email', 'Isi email yang valid terlebih dahulu.'); $('#email').focus(); return; }
+    if (!val('jawaban')) { err('jawaban', 'Jawab pertanyaan keamanan dulu.'); $('#jawaban').focus(); return; }
+    bKode.disabled = true; bKode.textContent = 'Mengirim…';
+    run.withSuccessHandler(function () {
+      pesan('m-kode', 'ok', 'Kode dikirim ke ' + val('email') + '. Periksa juga folder spam. Kode berlaku 15 menit.');
+      $('#jawaban').value = '';
+      tungguKode = 60;
+      var t = setInterval(function () {
+        tungguKode--; bKode.textContent = 'Kirim ulang (' + tungguKode + ' dtk)';
+        if (tungguKode <= 0) { clearInterval(t); tungguKode = 0; bKode.textContent = 'Kirim ulang kode'; bKode.disabled = !token; }
+      }, 1000);
+      captcha();
+    }).withFailureHandler(function (e) {
+      pesan('m-kode', 'no', pesanGalat(e));
+      bKode.textContent = 'Kirim kode ke email'; $('#jawaban').value = '';
+      captcha();
+    }).kirimKodeVerifikasi(val('email'), token, val('jawaban'));
+  });
+
+  /* ---------- kirim ---------- */
+  function periksa() {
+    var pertama = null;
+    function tandai(id, m) { err(id, m); pertama = pertama || id; }
+    if (!jenis()) tandai('jenis', 'Pilih jenis peminjam.');
+    if (jenis() === 'Lembaga' && !val('instansi')) tandai('instansi', 'Nama lembaga wajib diisi.');
+    if (!val('pj')) tandai('pj', 'Wajib diisi.');
+    if (!EMAIL.test(val('email'))) tandai('email', 'Format email tidak valid.');
+    if (val('wa').replace(/\D/g, '').length < 9) tandai('wa', 'Nomor WhatsApp tidak valid.');
+    if (!val('pakai')) tandai('pakai', 'Pilih tanggal pakai.');
+    if (!val('kembali')) tandai('kembali', 'Pilih tanggal kembali.');
+    if (val('pakai') && val('kembali') && !cekTanggal()) pertama = pertama || 'pakai';
+    if (!daftarDipilih().length) tandai('barang', 'Pilih minimal satu barang.');
+    if (val('keperluan').length < 30) tandai('keperluan', 'Jelaskan keperluan minimal 30 karakter.');
+    if (val('perpanjangan') && !/^(PJM-?)?\d{4}-?\d{1,3}$/i.test(val('perpanjangan').replace(/\s+/g, ''))) tandai('perpanjangan', 'Format kode: PJM-2701-001.');
+    if (!cekSurat()) pertama = pertama || 'surat';
+    if (!$('#setuju').checked) tandai('setuju', 'Centang pernyataan ini untuk melanjutkan.');
+    if (!$('#ktm').checked) tandai('ktm', 'Centang kesediaan menyerahkan KTM sebagai jaminan.');
+    if (!/^\d{6}$/.test(val('kodev'))) tandai('kodev', 'Masukkan 6 angka kode verifikasi dari email.');
+    if (pertama) {
+      if (pertama === 'perpanjangan') $('#d-perpanjangan').open = true;
+      var el = document.getElementById(pertama === 'barang' ? 'barang' : pertama === 'jenis' ? 'e-jenis' : pertama);
+      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
+      if (el && el.focus && /INPUT|TEXTAREA/.test(el.tagName)) el.focus({ preventScroll: true });
+    }
+    return !pertama;
+  }
+
+  var bAjukan = $('#b-ajukan');
+  bAjukan.addEventListener('click', function () {
+    pesan('m-ajukan', '', '');
+    if (!periksa()) { pesan('m-ajukan', 'no', 'Masih ada isian yang perlu dilengkapi.'); return; }
+    bAjukan.disabled = true; bAjukan.textContent = 'Mengirim…';
+    var f = $('#surat').files[0], baca = new FileReader();
+    baca.onerror = function () { pesan('m-ajukan', 'no', 'Berkas PDF gagal dibaca. Pilih ulang berkasnya.'); bAjukan.disabled = false; bAjukan.textContent = 'Kirim pengajuan'; };
+    baca.onload = function () {
+      var d = {
+        jenis: jenis(), instansi: jenis() === 'Lembaga' ? val('instansi') : '', pj: val('pj'), email: val('email'), wa: val('wa'),
+        barang: daftarDipilih(), pakai: val('pakai'), kembali: val('kembali'), keperluan: val('keperluan'),
+        perpanjangan: val('perpanjangan'), setuju: $('#setuju').checked, ktm: $('#ktm').checked, kodeVerifikasi: val('kodev'),
+        file: { nama: f.name, tipe: 'application/pdf', data: String(baca.result).replace(/^data:[^,]*,/, '') }
+      };
+      run.withSuccessHandler(function (r) {
+        $('#kode-sukses').textContent = r.kode;
+        $('#form-ajukan').hidden = true; $('#sukses').hidden = false;
+        window.scrollTo(0, 0);
+      }).withFailureHandler(function (e) {
+        pesan('m-ajukan', 'no', pesanGalat(e));
+        bAjukan.disabled = false; bAjukan.textContent = 'Kirim pengajuan';
+      }).ajukan(d);
+    };
+    baca.readAsDataURL(f);
+  });
+
+  $('#b-ke-status').addEventListener('click', function () { $('#q').value = $('#kode-sukses').textContent; tampil('status'); cek(); });
+  $('#b-lagi').addEventListener('click', function () { window.location.reload(); });
+
+  /* ---------- cek status ---------- */
+  var KELAS = { 'Diajukan': 'ditinjau', 'Disetujui': 'disetujui', 'Dipinjam': 'dipinjam', 'Dikembalikan': 'selesai', 'Ditolak': 'ditolak', 'Bermasalah': 'ditolak' };
+  var bCek = $('#b-cek');
+  function cek() {
+    var q = val('q');
+    if (!q) { pesan('hasil', 'no', 'Masukkan kode peminjaman.'); return; }
+    bCek.disabled = true; $('#hasil').innerHTML = '<div class="msg info">Mencari…</div>';
+    run.withSuccessHandler(function (r) {
+      bCek.disabled = false;
+      if (!r) { pesan('hasil', 'no', 'Kode tidak ditemukan. Periksa kembali kode di email konfirmasi.'); return; }
+      $('#hasil').innerHTML = '<div class="hasil"><span class="pill ' + (KELAS[r.status] || '') + '">' + esc(r.status) + '</span>' +
+        '<dl><dt>Kode</dt><dd>' + esc(r.kode) + '</dd><dt>Tanggal pakai</dt><dd>' + esc(r.pakai) + '</dd>' +
+        '<dt>Tanggal kembali</dt><dd>' + esc(r.kembali) + '</dd><dt>Keterangan</dt><dd>' + esc(r.keterangan) + '</dd></dl></div>';
+    }).withFailureHandler(function (e) { bCek.disabled = false; pesan('hasil', 'no', pesanGalat(e)); }).cekStatus(q);
+  }
+  bCek.addEventListener('click', cek);
+  $('#q').addEventListener('keydown', function (e) { if (e.key === 'Enter') cek(); });
+})();
+</script>
+</body>
+</html>
