@@ -3,7 +3,7 @@
    Jika belum disambungkan, website menampilkan DATA CONTOH di bawah. */
 {
 const CFG = window.PORTAL_CONFIG || {};
-const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam"];
+const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam", "MasaBakti"];
 const BLN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const BL3 = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
@@ -90,6 +90,10 @@ const DEMO = {
   Kas: [
     {bulan:"2026-12",pemasukan:"850000",pengeluaran:"450000"},
   ],
+  MasaBakti: [
+    {periode:"2025-2026",mulai:"2025-11-01",selesai:"2026-12-20",catatan:""},
+    {periode:"2026-2027",mulai:"2026-12-21",selesai:"2027-12-20",catatan:""},
+  ],
   StatusSurat: [
     {kode:"PS-0001",masuk:"2026-12-12",atas_nama:"Pengurus Komisariat",status:"Sedang ditinjau",keterangan:"Permohonan diterima dan sedang ditinjau Sekretaris.",nomor_surat:"",diperbarui:"2026-12-12 23:50"},
     {kode:"PS-0002",masuk:"2026-12-10",atas_nama:"Panitia Bakti Sosial 2027",status:"Selesai",keterangan:"Surat sudah dikirim ke email pemohon.",nomor_surat:"0001/SP-BAKSOS/EKS/B/KKG-UNHAS/XII/2026",diperbarui:"2026-12-11 09:12"},
@@ -165,6 +169,9 @@ function build(src) {
     // Filter ketat: bila tab belum ada, gviz bisa mengembalikan isi tab pertama.
     katalog: (src.Katalog || []).filter(x => x.kode_barang && x.nama_barang && x.jumlah !== undefined),
     pinjam: (src.StatusPinjam || []).filter(x => /^PJM-\d{4}-\d{3}$/i.test(String(x.kode || "").trim())),
+    // Filter ketat: hanya baris berperiode "2025-2026" (bila tab belum ada, gviz bisa mengembalikan tab pertama).
+    masaBakti: (src.MasaBakti || []).filter(x => /^\d{4}-\d{4}$/.test(String(x.periode || "").trim()))
+      .map(x => ({...x, periode: String(x.periode).trim()})).sort((a, b) => b.periode.localeCompare(a.periode)),
   };
   S = set;
 }
@@ -265,6 +272,8 @@ V.beranda = () => {
   + sec(head("Layanan") + services());
 };
 
+const adaPeriode = x => String(x.periode || "").trim() !== "";
+const pengurusBerjalan = () => D.pengurus.filter(p => !adaPeriode(p) || pk(p.periode) === pk(S.periode));
 V.profil = () => {
   const misi = String(S.misi || "").split(/\n|;/).map(s => s.trim()).filter(Boolean);
   const sej = String(S.sejarah || "").split(/\n+/).filter(Boolean);
@@ -272,7 +281,7 @@ V.profil = () => {
       ${sej.map(p => `<p>${esc(p)}</p>`).join("")}</div>
       <div class="visi"><h3>Visi</h3><p>${esc(S.visi || "")}</p>${misi.length ? `<h3>Misi</h3><ol>${misi.map(m => `<li>${esc(m)}</li>`).join("")}</ol>` : ""}</div></div>`)
   + sec(head(`Struktur pengurus ${S.periode || ""}`)
-      + (D.pengurus.length ? `<div class="people">${D.pengurus.map((p, i) => { const f = img(p.foto); return `
+      + (pengurusBerjalan().length ? `<div class="people">${pengurusBerjalan().map((p, i) => { const f = img(p.foto); return `
         <div class="person${i < 3 ? " lead" : ""}"><div class="av">${f ? `<img src="${esc(f)}" alt="" loading="lazy">` : esc(ini(p.nama))}</div>
         <div><b>${esc(p.nama)}</b><span>${esc([p.jabatan, p.bidang].filter(Boolean).join(" "))}${p.angkatan ? " · Angkatan " + esc(p.angkatan) : ""}</span></div></div>`; }).join("")}</div>`
         : empty("Struktur pengurus belum diisi.")), "alt");
@@ -294,6 +303,52 @@ const short = (s, e) => {
   if (s.getFullYear() === e.getFullYear()) return `${d1} ${m1} – ${e.getDate()} ${BL3[e.getMonth()]}`;
   return `${d1} ${m1} ${yy(s)} – ${e.getDate()} ${BL3[e.getMonth()]} ${yy(e)}`;
 };
+/* ---------- jejak masa bakti ---------- */
+// Isi satu laci: baris berkolom Periode masuk lacinya; tanpa Periode, masuk menurut Tanggal di rentang masa bakti.
+function isiLaci(m) {
+  const p = pk(m.periode), a = pd(m.mulai), z = pd(m.selesai), berjalan = p === pk(S.periode);
+  const masuk = x => adaPeriode(x) ? pk(x.periode) === p : (() => { const d = pd(x.tanggal); return !!(d && a && z && d >= a && d <= z); })();
+  const mulai = x => pd(x.mulai) || pd(x.selesai);
+  return {
+    pengurus: D.pengurus.filter(x => adaPeriode(x) ? pk(x.periode) === p : berjalan),
+    proker: D.proker.filter(x => pk(x.periode) === p).map((x, i) => ({x, i}))
+      .sort((u, v) => { const s = mulai(u.x), t = mulai(v.x); return s && t ? (s - t) || (u.i - v.i) : s ? -1 : t ? 1 : u.i - v.i; }).map(o => o.x),
+    berita: D.berita.filter(masuk),
+    galeri: D.galeri.filter(masuk),
+    dokumen: D.dokumen.filter(masuk),
+  };
+}
+function bagianLaci(kunci, judul, items, isi) {
+  if (!items.length) return "";
+  return `<div class="lbag" data-bag="${kunci}"><h3>${esc(judul)}</h3>${items.map((x, i) => `<div class="lbut"${i >= 3 ? " hidden" : ""}>${isi(x)}</div>`).join("")}`
+    + (items.length > 3 ? `<button type="button" class="lihat">Lihat semua (${items.length})</button>` : "") + `</div>`;
+}
+function laciHtml(m, terbuka) {
+  const L = isiLaci(m), berjalan = pk(m.periode) === pk(S.periode), slug = pk(m.periode);
+  const a = pd(m.mulai), z = pd(m.selesai);
+  const ringkas = [[L.proker.length, "proker"], [L.berita.length, "berita"], [L.galeri.length, "dokumentasi"]].filter(x => x[0]).map(x => x.join(" ")).join(" · ");
+  const sub = [a && z ? `${fd(a)} – ${fd(z)}` : "", ringkas].filter(Boolean).join(" · ");
+  const label = berjalan ? "Berjalan" : "Selesai";
+  const waktu = p => { const s = pd(p.mulai) || pd(p.selesai), e = pd(p.selesai) || s; return s ? fd(s) + (e && +e !== +s ? " – " + fd(e) : "") : "Tanggal belum ditentukan"; };
+  const isi = [
+    bagianLaci("pengurus", "Susunan pengurus", L.pengurus, p => `<b>${esc(p.nama)}</b><small>${esc([p.jabatan, p.bidang].filter(Boolean).join(" · "))}</small>`),
+    bagianLaci("proker", "Program kerja", L.proker, p => `<div class="lt"><b>${esc(p.program)}</b><small>${esc(waktu(p))}${p.bidang ? " · " + esc(p.bidang) : ""}</small></div><span class="pill ${p.status}">${esc(p.status)}</span>`),
+    bagianLaci("berita", "Berita", L.berita, x => `<b>${esc(x.judul)}</b><small>${esc(fd(pd(x.tanggal)))}${x.kategori ? " · " + esc(x.kategori) : ""}</small>`),
+    bagianLaci("galeri", "Dokumentasi", L.galeri, x => { const f = img(x.foto); return `<div class="lfoto">${f ? `<img src="${esc(f)}" alt="" loading="lazy">` : ""}</div><b>${esc(x.kegiatan || "Dokumentasi")}</b><small>${esc([fd(pd(x.tanggal)), x.keterangan].filter(Boolean).join(" · "))}</small>`; }),
+    bagianLaci("dokumen", "Dokumen", L.dokumen, x => { const t = url(x.tautan); const j = `<b>${esc(x.judul)}</b>`; return `${t ? `<a href="${esc(t)}" target="_blank" rel="noopener">${j}</a>` : j}<small>${esc([x.kategori, x.nomor].filter(Boolean).join(" · "))}</small>`; }),
+  ].join("");
+  return `<div class="laci${berjalan ? " now" : ""}" data-per="${esc(m.periode)}">
+    <button type="button" class="laci-h" aria-expanded="${terbuka}" aria-controls="laci-${slug}"><span class="lt"><b>Masa Bakti ${esc(m.periode.replace("-", "/"))}</b><small>${esc(sub)}</small></span><span class="pill ${label}">${label}</span><span class="chev" aria-hidden="true"></span></button>
+    <div class="laci-isi" id="laci-${slug}"${terbuka ? "" : " hidden"}>${isi || `<p class="small mut">Belum ada isi untuk masa bakti ini.</p>`}</div></div>`;
+}
+V.jejak = sub => {
+  const list = D.masaBakti;
+  const intro = `<h1>Jejak masa bakti</h1><p class="mut">Perjalanan setiap kepengurusan komisariat: pengurus, program kerja, berita, dokumentasi, dan dokumen. Ketuk satu masa bakti untuk membukanya.</p>`;
+  if (!list.length) return sec(intro + empty("Daftar masa bakti belum diisi."));
+  const pilih = sub && list.some(m => pk(m.periode) === pk(sub)) ? pk(sub) : pk(S.periode);
+  return sec(intro + `<div class="lacis">${list.map(m => laciHtml(m, pk(m.periode) === pilih)).join("")}</div>`);
+};
+
 /* ---------- kalender (agenda + proker) ---------- */
 const HR3 = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
 const KATC = [[/ibadah/, "#7C3AED"], [/pa|marga|kelompok/, "#DB2777"], [/rapat|pleno/, "#475569"], [/kader/, "#2563EB"],
@@ -462,9 +517,14 @@ V.agenda = () => {
   const cats = [...new Set(D.agenda.map(a => a.kategori || "Kegiatan"))];
   const legend = cats.map(c => `<span><i style="background:${katColor(c)}"></i>${esc(c)}</span>`).join("")
     + `<span><i class="ringk"></i>Ada program kerja</span>`;
-  const kal = url(S.link_kalender);
+  const kal = url(S.link_kalender), ikut = url(S.link_ikuti_kalender), ical = url(S.link_ical_kalender);
+  const tombolIkut = (ikut ? `<a class="btn blue" href="${esc(ikut)}" target="_blank" rel="noopener">Ikuti di Google Calendar</a>` : "")
+    + (ical ? `<a class="btn line" href="${esc(ical.replace(/^https:/i, "webcal:"))}">Ikuti di kalender HP lain</a>` : "");
   return sec(`<h1>Kalender kegiatan</h1><p class="mut">Agenda dan program kerja komisariat. Ketuk tanggal untuk melihat kegiatannya.</p>
     ${calendar("agenda", items, legend, {outline: true, list: agendaList})}
+    ${tombolIkut ? `<div class="card cics"><h3>🔔 Ikuti kalender komisariat</h3>
+      <p class="small mut">Ikuti sekali, lalu setiap kegiatan baru atau perubahan jadwal muncul sendiri di kalender HP-mu.</p>
+      <div class="row">${tombolIkut}</div></div>` : ""}
     <div class="card cics"><h3>📥 Simpan ke kalender HP</h3>
       <p class="small mut">Unduh file kalender berisi agenda dan program kerja komisariat, lalu buka untuk menambahkannya ke Google Calendar atau Kalender iPhone. File ini salinan saat diunduh; jika jadwal berubah, unduh ulang.</p>
       <div class="row"><button type="button" class="btn blue" id="ics">Unduh kalender (.ics)</button>${kal ? `<a class="btn line" href="${esc(kal)}" target="_blank" rel="noopener">Buka Google Calendar</a>` : ""}</div>
@@ -656,12 +716,15 @@ function frame() {
     <p class="small">${demo ? "Data contoh" : "Isi diperbarui dari Google Sheets"}</p></div>`;
 }
 function render() {
-  const r = (location.hash || "#beranda").slice(1);
+  const hash = (location.hash || "#beranda").slice(1), i = hash.indexOf("/");
+  const r = i < 0 ? hash : hash.slice(0, i);
+  let sub = i < 0 ? "" : hash.slice(i + 1);
+  try { sub = decodeURIComponent(sub); } catch (e) {}
   const page = V[r] ? r : "beranda";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
   try { const nv = $("#nav"), on = nv && nv.querySelector("a.on");
     if (on && nv.scrollWidth > nv.clientWidth) { const r = on.getBoundingClientRect(), nr = nv.getBoundingClientRect(); nv.scrollLeft += (r.left + r.width / 2) - (nr.left + nr.width / 2); } } catch (e) {}
-  $("#main").innerHTML = V[page]();
+  $("#main").innerHTML = V[page](sub);
   frame();
   document.title = (page === "beranda" ? "" : $(`#nav a[href="#${page}"]`).textContent + " · ") + (S.nama_singkat || "GMKI Komisariat");
 }
@@ -705,8 +768,15 @@ $("#main").addEventListener("input", e => {
   if (h && h.querySelector(".err")) h.innerHTML = "";
 });
 
+$("#main").addEventListener("click", e => {
+  const h = e.target.closest(".laci-h");
+  if (h) { const buka = h.getAttribute("aria-expanded") !== "true"; h.setAttribute("aria-expanded", String(buka)); h.nextElementSibling.hidden = !buka; return; }
+  const l = e.target.closest(".lihat");
+  if (l) { l.parentElement.querySelectorAll(".lbut[hidden]").forEach(x => { x.hidden = false; }); l.remove(); }
+});
 $("#main").addEventListener("error", e => {
   const t = e.target; if (t && t.tagName === "IMG" && t.closest(".bfoto")) t.parentNode.innerHTML = IKON_BARANG;
+  if (t && t.tagName === "IMG" && t.closest(".lfoto")) t.remove();
 }, true);
 window.addEventListener("hashchange", () => { render(); window.scrollTo(0, 0); });
 render();
