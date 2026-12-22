@@ -127,6 +127,10 @@ function pd(v) {
 const fd = d => d ? `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}` : "";
 const fdh = d => d ? `${HARI[d.getDay()]}, ${fd(d)}` : "";
 const img = u => { const s = url(u); if (!s) return ""; const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/); return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1200` : s; };
+// Logo: dari sheet bila alamatnya valid; kalau kosong atau gagal dimuat, pakai logo milik website sendiri.
+const LOGO_SENDIRI = "apple-touch-icon.png";
+const logoSrc = () => img(S.logo) || LOGO_SENDIRI;
+document.addEventListener("error", e => { const t = e.target; if (t && t.tagName === "IMG" && t.hasAttribute("data-logo") && !t.src.endsWith(LOGO_SENDIRI)) t.src = LOGO_SENDIRI; }, true);
 const nb = s => String(s || "").replace(/-/g, "\u2011");
 const ini = n => String(n || "?").split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join("");
 const daysTo = d => Math.round((d - today()) / 864e5);
@@ -289,7 +293,7 @@ V.beranda = () => {
     : `<p class="mut">Belum ada kegiatan terjadwal.</p>`;
   const {list: pl, per} = prokerSet();
   const jalan = pl.filter(p => p.status === "Berjalan");
-  const lg = img(S.logo);
+  const lg = logoSrc();
   const stat = (ikon, angka, label, href, w) => `<a class="stat ${w}" href="#${href}"><span class="si">${ic(ikon)}</span><b>${angka}</b><span>${esc(label)}</span></a>`;
   const agItem = a => { const d = pd(a.tanggal), n = daysTo(d); return `<a class="ag" href="#agenda"><span class="tb"><b>${d.getDate()}</b><small>${BL3[d.getMonth()]}</small></span>
       <span class="t"><b>${esc(a.kegiatan)}</b><small>${a.waktu ? `<span>${ic("jam")} ${esc(a.waktu)}</span>` : ""}${a.tempat ? `<span>${ic("lokasi")} ${esc(a.tempat)}</span>` : ""}${!a.waktu && !a.tempat ? `<span>${esc(fd(d))}</span>` : ""}</small></span>
@@ -309,7 +313,7 @@ V.beranda = () => {
   <section class="band rapat"><div class="wrap"><div class="stats">
       ${stat("proker", pl.length, "Program kerja " + per, "proker", "c1")}${stat("agenda", up.length, "Kegiatan mendatang", "agenda", "c2")}
       ${stat("berita", D.berita.length, "Berita & pengumuman", "berita", "c3")}${D.anggota.length ? stat("anggota", totalAnggota(), "Anggota komisariat", "anggota", "c4") : stat("dokumen", D.dokumen.length, "Dokumen organisasi", "dokumen", "c4")}</div></div></section>
-  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Semboyan GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div>${lg ? `<img src="${esc(lg)}" alt="">` : ""}</div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Semboyan GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div><img src="${esc(lg)}" alt="" data-logo></div></div></section>
   <section class="band rapat"><div class="wrap"><div class="duo">
       <div class="panel"><div class="phead"><h2>Agenda mendatang</h2><a href="#agenda">Lihat semua →</a></div>
         ${up.length ? up.slice(0, 4).map(agItem).join("") : `<p class="mut small">Belum ada kegiatan mendatang yang dijadwalkan.</p>${last ? `<p class="small mut">Kegiatan terakhir:</p>${agItem(last)}` : ""}`}</div>
@@ -822,9 +826,9 @@ function frame() {
   const pr = S.periode ? "Periode " + String(S.periode).replace("-", "–") : "";
   $("#perchip").innerHTML = pr ? `<span class="pk">Periode </span>${esc(pr.slice(8))}` : ""; $("#perchip").hidden = !pr; $("#side-per").textContent = pr;
   $("#bsub").textContent = S.cabang || "";
-  const lg = img(S.logo);
-  $("#mark").innerHTML = lg ? `<img src="${esc(lg)}" alt="Logo">` : "GMKI";
-  $("#mark2").innerHTML = lg ? `<img src="${esc(lg)}" alt="">` : "GMKI";
+  const lg = logoSrc();
+  $("#mark").innerHTML = `<img src="${esc(lg)}" alt="Logo" data-logo>`;
+  $("#mark2").innerHTML = `<img src="${esc(lg)}" alt="" data-logo>`;
   const ig = String(S.instagram || "").replace(/^@/, "");
   $("#foot").innerHTML = `<div><b>${esc(S.nama_singkat || "")}</b><p>${esc(S.nama_lengkap || "")}</p><p class="motto">Ut Omnes Unum Sint</p></div>
     <div><b>Sekretariat</b><p>${esc(S.alamat || "")}</p><p>${esc(S.email || "")}${S.whatsapp ? "<br>WA " + esc(S.whatsapp) : ""}${ig ? `<br><a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>` : ""}</p></div>
