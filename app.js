@@ -306,7 +306,7 @@ V.beranda = () => {
   return `<section class="band hero-wrap"><div class="wrap">
     <div class="hero${foto ? "" : " tanpa-foto"}">
       ${foto ? `<div class="hfoto" aria-hidden="true"></div>` : ""}<div class="kawung" aria-hidden="true"></div><i class="sil1" aria-hidden="true"></i><i class="sil2" aria-hidden="true"></i>
-      <div class="htext"><p class="eyebrow">${esc(S.nama_singkat || "GMKI Komisariat")}${S.periode ? ` · Periode ${esc(String(S.periode).replace("-", "–"))}` : ""}</p>
+      <div class="htext"><p class="eyebrow"><span class="eb-nama">${esc(S.nama_singkat || "GMKI Komisariat")}</span>${S.periode ? `<span class="eb-per">Periode ${esc(String(S.periode).replace("-", "–"))}</span>` : ""}</p>
         <h1>${slogan()}</h1>
         <p class="desk">${esc(S.deskripsi || "")}</p>
         <div class="row"><a class="btn gold" href="#profil">Mengenal kami ${ic("panah")}</a><a class="btn ghost" href="#agenda">Jelajahi kegiatan</a></div>
