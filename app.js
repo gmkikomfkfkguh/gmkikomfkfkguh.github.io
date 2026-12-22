@@ -3,7 +3,7 @@
    Jika belum disambungkan, website menampilkan DATA CONTOH di bawah. */
 {
 const CFG = window.PORTAL_CONFIG || {};
-const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam", "MasaBakti", "Anggota"];
+const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam", "MasaBakti", "Anggota", "FotoBeranda"];
 const BLN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const BL3 = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
@@ -126,6 +126,7 @@ function pd(v) {
 }
 const fd = d => d ? `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}` : "";
 const fdh = d => d ? `${HARI[d.getDay()]}, ${fd(d)}` : "";
+const thumb = (id, w) => `https://drive.google.com/thumbnail?id=${encodeURIComponent(id)}&sz=w${w}`;
 const img = u => { const s = url(u); if (!s) return ""; const m = s.match(/\/d\/([\w-]{20,})/) || s.match(/[?&]id=([\w-]{20,})/); return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w1200` : s; };
 // Logo: dari sheet bila alamatnya valid; kalau kosong atau gagal dimuat, pakai logo milik website sendiri.
 const LOGO_SENDIRI = "apple-touch-icon.png";
@@ -186,6 +187,9 @@ function build(src) {
     // Filter ketat: hanya baris berperiode "2025-2026" (bila tab belum ada, gviz bisa mengembalikan tab pertama).
     // Hanya jumlah per prodi & angkatan (tanpa nama). Filter ketat: angkatan 4 digit, jumlah bilangan bulat.
     anggota: rekapAnggota(src.Anggota || []),
+    // Foto pembuka dari folder Drive (diisi Sistem Proker). Filter ketat: hanya ID file Drive yang sah.
+    fotoBeranda: (src.FotoBeranda || []).map(x => ({id: String(x.id || "").trim(), kegiatan: String(x.kegiatan || "").trim()}))
+      .filter(x => /^[\w-]{20,}$/.test(x.id)),
     masaBakti: (src.MasaBakti || []).filter(x => /^\d{4}-\d{4}$/.test(String(x.periode || "").trim()))
       .map(x => ({...x, periode: String(x.periode).trim()})).sort((a, b) => b.periode.localeCompare(a.periode)),
   };
@@ -278,48 +282,53 @@ function prokerSet() {
   const per = (state.per && periods.find(x => pk(x) === pk(state.per))) || (curRows ? periods.find(x => pk(x) === pk(S.periode)) : periods[0]) || "";
   return {list: all.filter(p => pk(p.per) === pk(per)), per, periods, fallback: !curRows && !!per && !state.per};
 }
-const QUICK = [["profil", "Profil komisariat"], ["anggota", "Keanggotaan"], ["agenda", "Kalender kegiatan"], ["berita", "Berita terbaru"], ["proker", "Program kerja"], ["layanan", "Layanan"]];
+const QUICK = [["profil", "Profil", "Siapa kami"], ["anggota", "Keanggotaan", "Satu keluarga"], ["agenda", "Kalender", "Bersama melayani"], ["berita", "Berita", "Kabar terbaru"], ["proker", "Program kerja", "Rencana & capaian"], ["layanan", "Layanan", "Surat & pinjam barang"]];
 function slogan() {
   const t = String(S.slogan || "Tinggi Iman, Tinggi Ilmu, Tinggi Pengabdian").split(/[,.;]\s*/).map(x => x.trim()).filter(Boolean);
   return t.map((x, i) => `<span class="${i ? "g" : ""}">${esc(x)}.</span>`).join(" ");
 }
 V.beranda = () => {
-  const up = upcoming(), nx = up[0], last = D.agenda.filter(a => pd(a.tanggal) < today()).pop();
-  const ev = nx || last;
-  const ticket = ev ? (() => { const d = pd(ev.tanggal), n = daysTo(d); return `
-      <div class="next">${calBox(d)}<div><h3>${esc(ev.kegiatan)}</h3>
-      <div class="meta">${esc(ev.waktu || "")}${ev.waktu && ev.tempat ? " · " : ""}${esc(ev.tempat || "")}</div>
-      ${nx ? `<span class="cnt">${n === 0 ? "Hari ini" : n + " hari lagi"}</span>` : `<span class="small mut">${esc(fd(d))}</span>`}</div></div>`; })()
-    : `<p class="mut">Belum ada kegiatan terjadwal.</p>`;
+  const up = upcoming(), lalu = D.agenda.filter(a => pd(a.tanggal) < today()).slice(-3).reverse();
   const {list: pl, per} = prokerSet();
   const jalan = pl.filter(p => p.status === "Berjalan");
-  const lg = logoSrc();
-  const stat = (ikon, angka, label, href, w) => `<a class="stat ${w}" href="#${href}"><span class="si">${ic(ikon)}</span><b>${angka}</b><span>${esc(label)}</span></a>`;
+  const lg = logoSrc(), foto = D.fotoBeranda.length > 0;
+  const stat = (ikon, angka, label, href) => `<a class="stat" href="#${href}"><span class="si">${ic(ikon)}</span><span class="sv"><b>${angka}</b><span>${esc(label)}</span></span></a>`;
   const agItem = a => { const d = pd(a.tanggal), n = daysTo(d); return `<a class="ag" href="#agenda"><span class="tb"><b>${d.getDate()}</b><small>${BL3[d.getMonth()]}</small></span>
       <span class="t"><b>${esc(a.kegiatan)}</b><small>${a.waktu ? `<span>${ic("jam")} ${esc(a.waktu)}</span>` : ""}${a.tempat ? `<span>${ic("lokasi")} ${esc(a.tempat)}</span>` : ""}${!a.waktu && !a.tempat ? `<span>${esc(fd(d))}</span>` : ""}</small></span>
       ${n >= 0 ? `<span class="hari">${n === 0 ? "Hari ini" : n + " hari lagi"}</span>` : ""}</a>`; };
+  const utama = D.berita.find(n => img(n.gambar)) || D.berita[0];
+  const lain = D.berita.filter(n => n !== utama).slice(0, 2);
   const btItem = n => { const g = img(n.gambar); return `<a class="bt" href="#berita"><span class="th">${g ? `<img src="${esc(g)}" alt="" loading="lazy">` : ic("berita")}</span>
       <span><b>${esc(n.judul)}</b><small>${esc(fd(pd(n.tanggal)))}${n.kategori ? ` · ${esc(n.kategori)}` : ""}</small></span></a>`; };
-  return `<section class="band hero2"><div class="wrap"><div class="hcard">
-      <div class="htext"><span class="per">${ic("agenda")} Periode ${esc(String(S.periode || "").replace("-", "–"))}</span>
-        <p class="sapa">Syalom! Selamat datang di ${esc(S.nama_singkat || "GMKI Komisariat")}</p>
+  const feat = utama ? (() => { const g = img(utama.gambar); return `<a class="feat${g ? "" : " tanpa-gambar"}" href="#berita">${g ? `<span class="fim"><img src="${esc(g)}" alt="" loading="lazy"><span class="ftg">${esc(fd(pd(utama.tanggal)))}</span></span>` : ""}
+      <span class="ftx">${utama.kategori ? `<span class="kat">${esc(utama.kategori)}</span>` : ""}<h4>${esc(utama.judul)}</h4><p>${esc(String(utama.isi || "").slice(0, 170))}${String(utama.isi || "").length > 170 ? "…" : ""}</p>${g ? "" : `<small>${esc(fd(pd(utama.tanggal)))}</small>`}</span></a>`; })() : "";
+  const gal = D.galeri.filter(g => img(g.foto)).sort((a, b) => (pd(b.tanggal) || 0) - (pd(a.tanggal) || 0)).slice(0, 6);
+  return `<section class="band hero-wrap"><div class="wrap">
+    <div class="hero${foto ? "" : " tanpa-foto"}">
+      ${foto ? `<div class="hfoto" aria-hidden="true"></div>` : ""}<div class="kawung" aria-hidden="true"></div><i class="sil1" aria-hidden="true"></i><i class="sil2" aria-hidden="true"></i>
+      <div class="htext"><p class="eyebrow">${esc(S.nama_singkat || "GMKI Komisariat")}${S.periode ? ` · Periode ${esc(String(S.periode).replace("-", "–"))}` : ""}</p>
         <h1>${slogan()}</h1>
         <p class="desk">${esc(S.deskripsi || "")}</p>
-        <div class="row"><a class="btn gold" href="#profil">Mengenal kami ${ic("panah")}</a><a class="btn ghost" href="#agenda">Jelajahi kegiatan ${ic("panah")}</a></div>
+        <div class="row"><a class="btn gold" href="#profil">Mengenal kami ${ic("panah")}</a><a class="btn ghost" href="#agenda">Jelajahi kegiatan</a></div>
       </div>
-      <div class="hside"><div class="ticket"><div class="lab">${nx ? "Kegiatan terdekat" : "Kegiatan terakhir"}</div>${ticket}<a href="#agenda" class="small">Buka kalender →</a></div></div>
-    </div></div></section>
-  <section class="band rapat"><div class="wrap"><div class="quick">${QUICK.map(([h, t]) => `<a href="#${h}" class="qk"><span class="qi">${ic(h)}</span><span>${t}</span></a>`).join("")}</div></div></section>
+      ${foto ? `<div class="hslide" aria-hidden="true"><span class="hidx"></span><span class="hdots"></span></div><span class="hcap" hidden></span>` : ""}
+    </div>
+    <div class="quick">${QUICK.map(([h, t, k]) => `<a href="#${h}" class="qk"><span class="qi">${ic(h)}</span><b>${t}</b><small>${k}</small></a>`).join("")}</div>
+  </div></section>
   <section class="band rapat"><div class="wrap"><div class="stats">
-      ${stat("proker", pl.length, "Program kerja " + per, "proker", "c1")}${stat("agenda", up.length, "Kegiatan mendatang", "agenda", "c2")}
-      ${stat("berita", D.berita.length, "Berita & pengumuman", "berita", "c3")}${D.anggota.length ? stat("anggota", totalAnggota(), "Anggota komisariat", "anggota", "c4") : stat("dokumen", D.dokumen.length, "Dokumen organisasi", "dokumen", "c4")}</div></div></section>
-  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Motto GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div><img src="${esc(lg)}" alt="" data-logo></div></div></section>
+      ${stat("proker", pl.length, "Program kerja " + per, "proker")}${stat("agenda", up.length, "Kegiatan mendatang", "agenda")}
+      ${stat("berita", D.berita.length, "Berita & pengumuman", "berita")}${D.anggota.length ? stat("anggota", totalAnggota(), "Anggota komisariat", "anggota") : stat("dokumen", D.dokumen.length, "Dokumen organisasi", "dokumen")}</div></div></section>
   <section class="band rapat"><div class="wrap"><div class="duo">
-      <div class="panel"><div class="phead"><h2>Agenda mendatang</h2><a href="#agenda">Lihat semua →</a></div>
-        ${up.length ? up.slice(0, 4).map(agItem).join("") : `<p class="mut small">Belum ada kegiatan mendatang yang dijadwalkan.</p>${last ? `<p class="small mut">Kegiatan terakhir:</p>${agItem(last)}` : ""}`}</div>
+      <div class="panel"><div class="phead"><h2>Agenda kegiatan</h2><a href="#agenda">Lihat kalender →</a></div>
+        ${up.length ? `<p class="lbl">Mendatang</p>${up.slice(0, 4).map(agItem).join("")}` : lalu.length ? `<p class="lbl">Kegiatan terbaru</p>${lalu.map(agItem).join("")}` : `<p class="mut small">Belum ada kegiatan terjadwal.</p>`}</div>
       <div class="panel"><div class="phead"><h2>Berita terbaru</h2><a href="#berita">Lihat semua →</a></div>
-        ${D.berita.length ? D.berita.slice(0, 3).map(btItem).join("") : `<p class="mut small">Belum ada berita.</p>`}</div>
+        ${utama ? feat + `<div class="berita-lain">${lain.map(btItem).join("")}</div>` : `<p class="mut small">Belum ada berita.</p>`}</div>
     </div></div></section>
+  ${gal.length ? `<section class="band rapat"><div class="wrap"><div class="gband"><div class="kawung" aria-hidden="true"></div>
+      <div class="gtx"><h2>Galeri kegiatan</h2><p>Dokumentasi kegiatan komisariat.</p><a href="#galeri">Lihat semua album →</a></div>
+      <div class="gstrip">${gal.map(g => `<a class="gf" href="#galeri"><img src="${esc(img(g.foto))}" alt="${esc(g.kegiatan || "Dokumentasi")}" loading="lazy"><span>${esc(g.kegiatan || "Dokumentasi")}</span></a>`).join("")}</div>
+    </div></div></section>` : ""}
+  <section class="band rapat"><div class="wrap"><div class="ayat"><div class="kawung" aria-hidden="true"></div><div class="atx"><span class="lbl">Motto GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div><img src="${esc(lg)}" alt="" data-logo></div></div></section>
   <section class="band rapat"><div class="wrap"><div class="panel"><div class="phead"><h2>Program kerja ${esc(per)}</h2><a href="#proker">Lihat semua →</a></div>
       <div class="figs"><div class="fig"><b>${pl.length}</b><span>program kerja</span></div>
          <div class="fig"><b>${pl.filter(p => p.status === "Selesai").length}</b><span>terlaksana</span></div>
@@ -328,6 +337,61 @@ V.beranda = () => {
       ${jalan.length ? `<p class="small mut" style="margin-top:14px">Sedang berjalan: ${jalan.map(p => esc(p.program)).join(" · ")}</p>` : ""}</div></div></section>`
   + sec(head("Layanan") + services());
 };
+
+/* ---------- foto pembuka yang berganti sendiri ---------- */
+// Urutan diacak tiap kunjungan; ganti tiap 7 detik; foto gagal dimuat dilewati; berhenti saat tab tak dilihat,
+// dan tidak berganti sama sekali bila pengunjung meminta gerakan dikurangi.
+const SLIDE = {t: null, list: [], i: -1, n: 0};
+const kurangiGerak = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function hentikanSlide() { if (SLIDE.t) clearInterval(SLIDE.t); SLIDE.t = null; SLIDE.n++; }
+function mulaiSlide() {
+  hentikanSlide();
+  const box = $(".hfoto"); if (!box) return;
+  const l = D.fotoBeranda.slice();
+  for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+  SLIDE.list = l; SLIDE.i = -1;
+  majuSlide(SLIDE.n);
+  if (!kurangiGerak()) SLIDE.t = setInterval(() => { if (!document.hidden) majuSlide(SLIDE.n); }, 7000);
+}
+function tandaSlide() {
+  const n = SLIDE.list.length, idx = $(".hidx"), dots = $(".hdots"), cap = $(".hcap");
+  if (idx) idx.textContent = n ? `${String(SLIDE.i + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}` : "";
+  if (dots) dots.innerHTML = SLIDE.list.map((_, i) => `<i class="${i === SLIDE.i ? "on" : ""}"></i>`).join("");
+  const f = SLIDE.list[SLIDE.i];
+  if (cap) { cap.textContent = f && f.kegiatan ? f.kegiatan : ""; cap.hidden = !(f && f.kegiatan); }
+}
+function tanpaFoto() {
+  hentikanSlide();
+  const h = $(".hero"); if (h) h.classList.add("tanpa-foto");
+  const box = $(".hfoto"); if (box) box.remove();
+  [".hslide", ".hcap"].forEach(q => { const e = $(q); if (e) e.remove(); });
+}
+function majuSlide(sesi) {
+  const box = $(".hfoto");
+  if (!box || sesi !== SLIDE.n) return;
+  if (!SLIDE.list.length) return tanpaFoto();
+  if (SLIDE.list.length === 1 && box.querySelector("img.on")) return; // satu foto: cukup tampil sekali
+  const i = (SLIDE.i + 1) % SLIDE.list.length, f = SLIDE.list[i];
+  const lebar = window.innerWidth < 700 ? 900 : 1600;
+  const el = new Image();
+  el.alt = ""; el.decoding = "async";
+  el.onload = () => {
+    if (sesi !== SLIDE.n || !box.isConnected) return;
+    box.appendChild(el);
+    requestAnimationFrame(() => { box.querySelectorAll("img").forEach(x => x.classList.toggle("on", x === el)); });
+    [...box.querySelectorAll("img")].slice(0, -2).forEach(x => x.remove());
+    SLIDE.i = i; tandaSlide();
+  };
+  el.onerror = () => {
+    if (sesi !== SLIDE.n) return;
+    const k = SLIDE.list.indexOf(f); if (k >= 0) SLIDE.list.splice(k, 1);
+    if (k >= 0 && k <= SLIDE.i) SLIDE.i--;
+    if (!SLIDE.list.length) return tanpaFoto();
+    tandaSlide();
+    if (!box.querySelector("img.on")) majuSlide(sesi);
+  };
+  el.src = thumb(f.id, lebar);
+}
 
 /* ---------- keanggotaan: hanya jumlah, tanpa nama ---------- */
 const totalAnggota = () => D.anggota.reduce((t, x) => t + x.jumlah, 0);
@@ -686,15 +750,20 @@ V.dokumen = () => {
       : empty("Belum ada dokumen.")));
 };
 
+// Album = nama kegiatan; tanggal album = tanggal foto paling awal; album terbaru di atas.
 V.galeri = () => {
-  const keg = [...new Set(D.galeri.map(g => g.kegiatan || "Dokumentasi"))];
-  return sec(`<h1>Galeri kegiatan</h1>` + (D.galeri.length ? keg.map(k => {
-    const items = D.galeri.filter(g => (g.kegiatan || "Dokumentasi") === k), d = pd(items[0].tanggal);
-    return `<h3 style="margin-top:24px">${esc(k)} <span class="small mut">${esc(fd(d))}</span></h3><div class="gal">${items.map((g, i) => {
+  const peta = new Map();
+  for (const g of D.galeri) { const k = g.kegiatan || "Dokumentasi"; if (!peta.has(k)) peta.set(k, []); peta.get(k).push(g); }
+  const album = [...peta].map(([k, items]) => {
+    const tgl = items.map(g => pd(g.tanggal)).filter(Boolean).sort((a, b) => a - b)[0] || null;
+    return {k, tgl, items: items.slice().sort((a, b) => (pd(b.tanggal) || 0) - (pd(a.tanggal) || 0))};
+  }).sort((a, b) => (b.tgl || 0) - (a.tgl || 0));
+  return sec(`<h1>Galeri kegiatan</h1>` + (album.length ? album.map(({k, tgl, items}) => `<div class="album">
+    <h3><span class="anama">${esc(k)}</span> <span class="small mut">${esc(tgl ? fd(tgl) : "")}${items.some(g => img(g.foto)) ? ` · ${items.filter(g => img(g.foto)).length} foto` : ""}</span></h3>
+    <div class="gal">${items.map((g, i) => {
       const f = img(g.foto), full = url(g.foto);
       return `<a class="ph ph${i % 4}" ${full ? `href="${esc(full)}" target="_blank" rel="noopener"` : ""}>${f ? `<img src="${esc(f)}" alt="${esc(g.keterangan || k)}" loading="lazy">` : ""}<span>${esc(g.keterangan || "")}</span></a>`;
-    }).join("")}</div>`;
-  }).join("") : empty("Belum ada foto.")));
+    }).join("")}</div></div>`).join("") : empty("Belum ada foto.")));
 };
 
 V.kas = () => {
@@ -858,8 +927,10 @@ function render() {
   const tm = $("#tab-menu"); if (tm) tm.classList.toggle("on", !TAB.some(t => t[0] === page));
   tutupMenu();
   $("#ttl").textContent = ($(`#nav a[href="#${page}"]`) || {}).textContent || "Beranda";
+  hentikanSlide();
   $("#main").innerHTML = V[page](sub);
   frame();
+  if (page === "beranda") mulaiSlide();
   document.title = (page === "beranda" ? "" : $(`#nav a[href="#${page}"]`).textContent + " · ") + (S.nama_singkat || "GMKI Komisariat");
 }
 $("#main").addEventListener("click", e => {
