@@ -313,7 +313,7 @@ V.beranda = () => {
   <section class="band rapat"><div class="wrap"><div class="stats">
       ${stat("proker", pl.length, "Program kerja " + per, "proker", "c1")}${stat("agenda", up.length, "Kegiatan mendatang", "agenda", "c2")}
       ${stat("berita", D.berita.length, "Berita & pengumuman", "berita", "c3")}${D.anggota.length ? stat("anggota", totalAnggota(), "Anggota komisariat", "anggota", "c4") : stat("dokumen", D.dokumen.length, "Dokumen organisasi", "dokumen", "c4")}</div></div></section>
-  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Semboyan GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div><img src="${esc(lg)}" alt="" data-logo></div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Motto GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div><img src="${esc(lg)}" alt="" data-logo></div></div></section>
   <section class="band rapat"><div class="wrap"><div class="duo">
       <div class="panel"><div class="phead"><h2>Agenda mendatang</h2><a href="#agenda">Lihat semua →</a></div>
         ${up.length ? up.slice(0, 4).map(agItem).join("") : `<p class="mut small">Belum ada kegiatan mendatang yang dijadwalkan.</p>${last ? `<p class="small mut">Kegiatan terakhir:</p>${agItem(last)}` : ""}`}</div>
