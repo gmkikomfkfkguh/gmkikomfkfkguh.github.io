@@ -3,7 +3,7 @@
    Jika belum disambungkan, website menampilkan DATA CONTOH di bawah. */
 {
 const CFG = window.PORTAL_CONFIG || {};
-const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam", "MasaBakti"];
+const TABS = ["Pengaturan", "Pengumuman", "Agenda", "Pengurus", "Proker", "Dokumen", "Galeri", "Kas", "StatusSurat", "Katalog", "StatusPinjam", "MasaBakti", "Anggota"];
 const BLN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const BL3 = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const HARI = ["Minggu","Senin","Selasa","Rabu","Kamis","Jumat","Sabtu"];
@@ -153,6 +153,16 @@ function toObjs(rows) {
 
 /* ---------- data ---------- */
 let D, S, demo = true;
+function rekapAnggota(rows) {
+  const sel = new Map();
+  for (const x of rows) {
+    const pr = String(x.program_studi || x.prodi || "").trim(), ak = String(x.angkatan || "").trim(), j = String(x.jumlah || "").trim();
+    if (!pr || !/^(19|20)\d{2}$/.test(ak) || !/^\d{1,4}$/.test(j)) continue;
+    const k = pr + "\u0000" + ak;
+    sel.set(k, (sel.get(k) || 0) + Number(j));
+  }
+  return [...sel].map(([k, jumlah]) => { const [prodi, angkatan] = k.split("\u0000"); return {prodi, angkatan, jumlah}; });
+}
 function build(src) {
   const set = {};
   for (const r of src.Pengaturan) { const k = key(Array.isArray(r) ? r[0] : r.kunci); if (k) set[k] = Array.isArray(r) ? r[1] : r.nilai; }
@@ -170,6 +180,8 @@ function build(src) {
     katalog: (src.Katalog || []).filter(x => x.kode_barang && x.nama_barang && x.jumlah !== undefined),
     pinjam: (src.StatusPinjam || []).filter(x => /^PJM-\d{4}-\d{3}$/i.test(String(x.kode || "").trim())),
     // Filter ketat: hanya baris berperiode "2025-2026" (bila tab belum ada, gviz bisa mengembalikan tab pertama).
+    // Hanya jumlah per prodi & angkatan (tanpa nama). Filter ketat: angkatan 4 digit, jumlah bilangan bulat.
+    anggota: rekapAnggota(src.Anggota || []),
     masaBakti: (src.MasaBakti || []).filter(x => /^\d{4}-\d{4}$/.test(String(x.periode || "").trim()))
       .map(x => ({...x, periode: String(x.periode).trim()})).sort((a, b) => b.periode.localeCompare(a.periode)),
   };
@@ -204,6 +216,26 @@ const btn = (href, text, cls = "line", ext = true) => href
   ? `<a class="btn ${cls}" href="${esc(href)}"${ext ? ' target="_blank" rel="noopener"' : ""}>${esc(text)}</a>`
   : `<span class="btn ${cls}" aria-disabled="true">${esc(text)} · segera</span>`;
 const empty = t => `<div class="empty">${esc(t)}</div>`;
+// Ikon garis 24x24 (tanpa pustaka luar).
+const ICON = {
+  beranda: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  profil: '<path d="M3 21h18M5 21V10M19 21V10M9.5 21v-6h5v6M2.5 10 12 3.5 21.5 10"/>',
+  anggota: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.2 14.2c2.7.4 4.8 2.7 4.8 5.8"/>',
+  berita: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7.5 9h6M7.5 12.5h6M7.5 16h4"/>',
+  agenda: '<rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  proker: '<rect x="5" y="4.5" width="14" height="16.5" rx="2.5"/><path d="M9 3h6v3H9zM9 13l2 2 4-4"/>',
+  jejak: '<path d="M5 21V4M5 4h11l-2.2 4L16 12H5"/>',
+  dokumen: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>',
+  galeri: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/>',
+  kas: '<rect x="3" y="6" width="18" height="14" rx="2.5"/><path d="M3 10h18M16 15h2M6 6V4.5h11V6"/>',
+  layanan: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  tutup: '<path d="M6 6l12 12M18 6 6 18"/>',
+  panah: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  jam: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  lokasi: '<path d="M12 21s-6-5.4-6-10a6 6 0 0 1 12 0c0 4.6-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>',
+};
+const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[n] || ""}</svg>`;
 // Formulir dibuka di halaman website sendiri (tanpa login Google); aktif bila link Apps Script-nya sudah diisi.
 const formulir = (kunci, halaman) => url(S[kunci]) ? halaman : "";
 const sec = (inner, cls = "") => `<section class="band ${cls}"><div class="wrap">${inner}</div></section>`;
@@ -242,34 +274,115 @@ function prokerSet() {
   const per = (state.per && periods.find(x => pk(x) === pk(state.per))) || (curRows ? periods.find(x => pk(x) === pk(S.periode)) : periods[0]) || "";
   return {list: all.filter(p => pk(p.per) === pk(per)), per, periods, fallback: !curRows && !!per && !state.per};
 }
+const QUICK = [["profil", "Profil komisariat"], ["anggota", "Keanggotaan"], ["agenda", "Kalender kegiatan"], ["berita", "Berita terbaru"], ["proker", "Program kerja"], ["layanan", "Layanan"]];
+function slogan() {
+  const t = String(S.slogan || "Tinggi Iman, Tinggi Ilmu, Tinggi Pengabdian").split(/[,.;]\s*/).map(x => x.trim()).filter(Boolean);
+  return t.map((x, i) => `<span class="${i ? "g" : ""}">${esc(x)}.</span>`).join(" ");
+}
 V.beranda = () => {
   const up = upcoming(), nx = up[0], last = D.agenda.filter(a => pd(a.tanggal) < today()).pop();
   const ev = nx || last;
   const ticket = ev ? (() => { const d = pd(ev.tanggal), n = daysTo(d); return `
       <div class="next">${calBox(d)}<div><h3>${esc(ev.kegiatan)}</h3>
       <div class="meta">${esc(ev.waktu || "")}${ev.waktu && ev.tempat ? " · " : ""}${esc(ev.tempat || "")}</div>
-      ${nx ? `<span class="cnt">${n === 0 ? "Hari ini" : n + " hari lagi"}</span>` : `<span class="small mut">${esc(fd(d))}</span>`}</div></div>
-      ${nx ? up.slice(1, 4).map(a => { const e = pd(a.tanggal); return `<div class="mini"><span class="d">${e.getDate()} ${BL3[e.getMonth()]}</span><span>${esc(a.kegiatan)}</span></div>`; }).join("") : `<p class="small mut">Belum ada kegiatan mendatang yang dijadwalkan.</p>`}`; })()
+      ${nx ? `<span class="cnt">${n === 0 ? "Hari ini" : n + " hari lagi"}</span>` : `<span class="small mut">${esc(fd(d))}</span>`}</div></div>`; })()
     : `<p class="mut">Belum ada kegiatan terjadwal.</p>`;
   const {list: pl, per} = prokerSet();
   const jalan = pl.filter(p => p.status === "Berjalan");
-  return `<section class="hero"><div class="wrap">
-      <div><span class="per">Periode ${esc(S.periode || "")}</span>
-        <h1>${esc(nb(S.nama_singkat || "GMKI Komisariat"))}</h1>
-        <p>${esc(S.deskripsi || "")}</p>
-        <div class="row"><a class="btn pri" href="#agenda">Lihat kalender</a>${url(S.link_daftar_anggota) ? `<a class="btn ghost" href="${esc(url(S.link_daftar_anggota))}" target="_blank" rel="noopener">Daftar anggota GMKI</a>` : ""}</div>
+  const lg = img(S.logo);
+  const stat = (ikon, angka, label, href, w) => `<a class="stat ${w}" href="#${href}"><span class="si">${ic(ikon)}</span><b>${angka}</b><span>${esc(label)}</span></a>`;
+  const agItem = a => { const d = pd(a.tanggal), n = daysTo(d); return `<a class="ag" href="#agenda"><span class="tb"><b>${d.getDate()}</b><small>${BL3[d.getMonth()]}</small></span>
+      <span class="t"><b>${esc(a.kegiatan)}</b><small>${a.waktu ? `<span>${ic("jam")} ${esc(a.waktu)}</span>` : ""}${a.tempat ? `<span>${ic("lokasi")} ${esc(a.tempat)}</span>` : ""}${!a.waktu && !a.tempat ? `<span>${esc(fd(d))}</span>` : ""}</small></span>
+      ${n >= 0 ? `<span class="hari">${n === 0 ? "Hari ini" : n + " hari lagi"}</span>` : ""}</a>`; };
+  const btItem = n => { const g = img(n.gambar); return `<a class="bt" href="#berita"><span class="th">${g ? `<img src="${esc(g)}" alt="" loading="lazy">` : ic("berita")}</span>
+      <span><b>${esc(n.judul)}</b><small>${esc(fd(pd(n.tanggal)))}${n.kategori ? ` · ${esc(n.kategori)}` : ""}</small></span></a>`; };
+  return `<section class="band hero2"><div class="wrap"><div class="hcard">
+      <div class="htext"><span class="per">${ic("agenda")} Periode ${esc(String(S.periode || "").replace("-", "–"))}</span>
+        <p class="sapa">Syalom! Selamat datang di ${esc(S.nama_singkat || "GMKI Komisariat")}</p>
+        <h1>${slogan()}</h1>
+        <p class="desk">${esc(S.deskripsi || "")}</p>
+        <div class="row"><a class="btn gold" href="#profil">Mengenal kami ${ic("panah")}</a><a class="btn ghost" href="#agenda">Jelajahi kegiatan ${ic("panah")}</a></div>
       </div>
-      <div class="ticket"><div class="lab">${nx ? "Kegiatan terdekat" : "Kegiatan terakhir"}</div>${ticket}<a href="#agenda" class="small">Buka kalender →</a></div>
-    </div></section>`
-  + sec(head("Kabar terbaru", `<a href="#berita">Semua berita →</a>`)
-      + (D.berita.length ? `<div class="grid">${D.berita.slice(0, 3).map(n => newsCard(n)).join("")}</div>` : empty("Belum ada pengumuman.")))
-  + sec(head(`Program kerja ${per}`, `<a href="#proker">Lihat kalender proker →</a>`)
-      + `<div class="figs"><div class="fig"><b>${pl.length}</b><span>program kerja</span></div>
+      <div class="hside"><div class="ticket"><div class="lab">${nx ? "Kegiatan terdekat" : "Kegiatan terakhir"}</div>${ticket}<a href="#agenda" class="small">Buka kalender →</a></div></div>
+    </div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="quick">${QUICK.map(([h, t]) => `<a href="#${h}" class="qk"><span class="qi">${ic(h)}</span><span>${t}</span></a>`).join("")}</div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="stats">
+      ${stat("proker", pl.length, "Program kerja " + per, "proker", "c1")}${stat("agenda", up.length, "Kegiatan mendatang", "agenda", "c2")}
+      ${stat("berita", D.berita.length, "Berita & pengumuman", "berita", "c3")}${D.anggota.length ? stat("anggota", totalAnggota(), "Anggota komisariat", "anggota", "c4") : stat("dokumen", D.dokumen.length, "Dokumen organisasi", "dokumen", "c4")}</div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="ayat"><div><span class="lbl">Semboyan GMKI</span><blockquote>Ut Omnes Unum Sint</blockquote><p>“Supaya mereka semua menjadi satu” · Yohanes 17:21</p></div>${lg ? `<img src="${esc(lg)}" alt="">` : ""}</div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="duo">
+      <div class="panel"><div class="phead"><h2>Agenda mendatang</h2><a href="#agenda">Lihat semua →</a></div>
+        ${up.length ? up.slice(0, 4).map(agItem).join("") : `<p class="mut small">Belum ada kegiatan mendatang yang dijadwalkan.</p>${last ? `<p class="small mut">Kegiatan terakhir:</p>${agItem(last)}` : ""}`}</div>
+      <div class="panel"><div class="phead"><h2>Berita terbaru</h2><a href="#berita">Lihat semua →</a></div>
+        ${D.berita.length ? D.berita.slice(0, 3).map(btItem).join("") : `<p class="mut small">Belum ada berita.</p>`}</div>
+    </div></div></section>
+  <section class="band rapat"><div class="wrap"><div class="panel"><div class="phead"><h2>Program kerja ${esc(per)}</h2><a href="#proker">Lihat semua →</a></div>
+      <div class="figs"><div class="fig"><b>${pl.length}</b><span>program kerja</span></div>
          <div class="fig"><b>${pl.filter(p => p.status === "Selesai").length}</b><span>terlaksana</span></div>
-         <div class="fig"><b>${jalan.length}</b><span>sedang berjalan</span></div></div>`
-      + statusFigs(pl)
-      + (jalan.length ? `<p class="small mut" style="margin-top:14px">Sedang berjalan: ${jalan.map(p => esc(p.program)).join(" · ")}</p>` : ""), "alt")
+         <div class="fig"><b>${jalan.length}</b><span>sedang berjalan</span></div></div>
+      ${statusFigs(pl)}
+      ${jalan.length ? `<p class="small mut" style="margin-top:14px">Sedang berjalan: ${jalan.map(p => esc(p.program)).join(" · ")}</p>` : ""}</div></div></section>`
   + sec(head("Layanan") + services());
+};
+
+/* ---------- keanggotaan: hanya jumlah, tanpa nama ---------- */
+const totalAnggota = () => D.anggota.reduce((t, x) => t + x.jumlah, 0);
+const WARNA_PRODI = 4; // 4 warna kategori yang sudah diuji aman buta warna; sisanya digabung "Lainnya"
+function prodiUrut() { // urutan pertama muncul di sheet: warna mengikuti prodi, bukan peringkat
+  const o = []; for (const x of D.anggota) if (!o.includes(x.prodi)) o.push(x.prodi); return o;
+}
+function skala(max) { // batas atas sumbu yang "rapi" + 4 garis bantu
+  if (max <= 4) return {top: 4, step: 1};
+  const kasar = max / 4, p = Math.pow(10, Math.floor(Math.log10(kasar))), f = kasar / p;
+  const step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  return {top: step * Math.ceil(max / step), step};
+}
+V.anggota = () => {
+  const intro = `<div class="head"><div><h2>Keanggotaan</h2><p class="mut" style="margin:6px 0 0;max-width:62ch">Jumlah anggota GMKI Komisariat FK-FKG Unhas menurut program studi dan angkatan. Nama dan data pribadi anggota tidak ditampilkan.</p></div></div>`;
+  const ajak = `<div class="panel ajak"><div><h3>Ingin bergabung?</h3><p class="small mut" style="margin:0">Pendaftaran dan kartu anggota digital GMKI melalui platform resmi GMKI pusat.</p></div>${btn(url(S.link_daftar_anggota), "Daftar di gmki.or.id", "blue")}</div>`;
+  if (!D.anggota.length) return sec(intro + `<div class="empty ang-kosong">Data keanggotaan sedang disiapkan.</div><div style="margin-top:16px">${ajak}</div>`);
+  const urut = prodiUrut(), lain = urut.length > WARNA_PRODI ? urut.slice(WARNA_PRODI) : [];
+  const grup = p => lain.includes(p) ? "Lainnya" : p;
+  const seri = urut.filter(p => !lain.includes(p)).concat(lain.length ? ["Lainnya"] : []);
+  const kelas = n => n === "Lainnya" ? "sx" : "s" + (seri.indexOf(n) + 1);
+  const angk = [...new Set(D.anggota.map(x => x.angkatan))].sort();
+  const per = a => { const m = new Map(seri.map(n => [n, 0])); D.anggota.filter(x => x.angkatan === a).forEach(x => m.set(grup(x.prodi), m.get(grup(x.prodi)) + x.jumlah)); return m; };
+  const tot = totalAnggota();
+  const kol = angk.map(a => { const m = per(a), t = [...m.values()].reduce((s, v) => s + v, 0); return {a, m, t}; });
+  const {top, step} = skala(Math.max(...kol.map(k => k.t)));
+  const garis = []; for (let v = 0; v <= top + 1e-9; v += step) garis.push(v);
+  const fmt = v => Number.isInteger(v) ? String(v) : v.toFixed(1).replace(".", ",");
+  const legend = `<div class="lg">${seri.map(n => `<span class="lg-item"><i class="${kelas(n)}"></i>${esc(n)}</span>`).join("")}</div>`;
+  const kolom = kol.map(({a, m, t}) => {
+    const isi = seri.filter(n => m.get(n) > 0);
+    const rinci = isi.map(n => `${n} ${m.get(n)}`).join(", ");
+    return `<div class="kolom" data-angkatan="${esc(a)}" tabindex="0" role="img" aria-label="${esc(`Angkatan ${a}: ${t} anggota. ${rinci}`)}">
+      <div class="kbar" style="height:${(t / top * 100).toFixed(2)}%"><span class="ktot">${t}</span>
+        ${isi.slice().reverse().map(n => `<i class="seg ${kelas(n)}" style="flex-grow:${m.get(n)}"></i>`).join("")}</div>
+      <div class="tip" role="presentation"><b>Angkatan ${esc(a)}</b>${isi.map(n => `<span><i class="${kelas(n)}"></i>${esc(n)}<em>${m.get(n)}</em></span>`).join("")}<span class="tt">Total<em>${t}</em></span></div>
+      <span class="klab">${esc(a)}</span></div>`;
+  }).join("");
+  const vchart = `<div class="vchart" style="--n:${angk.length}"><div class="ygrid">${garis.slice().reverse().map(v => `<div><span>${fmt(v)}</span></div>`).join("")}</div><div class="kols">${kolom}</div></div>`;
+  const totP = new Map(); for (const x of D.anggota) totP.set(x.prodi, (totP.get(x.prodi) || 0) + x.jumlah);
+  const maxP = Math.max(...totP.values());
+  const hbars = [...totP].sort((x, y) => y[1] - x[1] || urut.indexOf(x[0]) - urut.indexOf(y[0])).map(([p, j]) =>
+    `<div class="hbar" data-prodi="${esc(p)}" tabindex="0" role="img" aria-label="${esc(`${p}: ${j} anggota (${Math.round(j / tot * 100)}%)`)}"><span class="hlab">${esc(p)}</span>
+      <span class="htrack"><i class="hfill ${kelas(grup(p))}" style="width:${(j / maxP * 100).toFixed(2)}%"></i><b class="hval">${j}</b></span>
+      <span class="tip" role="presentation"><b>${esc(p)}</b><span>${j} anggota<em>${Math.round(j / tot * 100)}%</em></span></span></div>`).join("");
+  const tabel = `<details class="ang-tabel"><summary>Lihat dalam bentuk tabel</summary><div class="tabwrap"><table>
+      <thead><tr><th scope="col">Program studi</th>${angk.map(a => `<th scope="col">${esc(a)}</th>`).join("")}<th scope="col">Total</th></tr></thead>
+      <tbody>${urut.map(p => `<tr><th scope="row">${esc(p)}</th>${angk.map(a => { const r = D.anggota.find(x => x.prodi === p && x.angkatan === a); return `<td>${r ? r.jumlah : "–"}</td>`; }).join("")}<td><b>${totP.get(p)}</b></td></tr>`).join("")}
+      <tr class="jml"><th scope="row">Total</th>${kol.map(k => `<td>${k.t}</td>`).join("")}<td>${tot}</td></tr></tbody></table></div></details>`;
+  const kapan = S.anggota_diperbarui ? `<p class="small mut" style="margin:12px 0 0">Data per ${esc(fd(pd(S.anggota_diperbarui)) || S.anggota_diperbarui)}.</p>` : "";
+  const rentang = angk.length > 1 ? `${angk[0]}–${angk[angk.length - 1]}` : angk[0];
+  return sec(intro + `<div class="stats st3">
+      <div class="stat c4"><span class="si">${ic("anggota")}</span><b class="ang-total">${tot}</b><span>Anggota komisariat</span></div>
+      <div class="stat c1"><span class="si">${ic("profil")}</span><b class="ang-prodi">${totP.size}</b><span>Program studi</span></div>
+      <div class="stat c2"><span class="si">${ic("agenda")}</span><b class="ang-angkatan">${angk.length}</b><span>Angkatan (${esc(rentang)})</span></div></div>
+    <div class="duo ang-duo">
+      <div class="panel"><div class="phead"><h2>Anggota per angkatan</h2></div>${legend}${vchart}</div>
+      <div class="panel"><div class="phead"><h2>Anggota per program studi</h2></div><div class="hbars">${hbars}</div>${tabel}${kapan}</div>
+    </div><div style="margin-top:16px">${ajak}</div>`);
 };
 
 const adaPeriode = x => String(x.periode || "").trim() !== "";
@@ -704,26 +817,43 @@ function cekStatus(raw) {
 /* ---------- kerangka ---------- */
 const state = {kat: "", bid: "", st: "", per: "", cal: {}};
 function frame() {
-  const na = document.querySelector('#nav a[href="#agenda"]'); if (na && na.textContent !== "Kalender") na.textContent = "Kalender";
   $("#bnama").textContent = nb(S.nama_singkat || "GMKI Komisariat");
+  $("#bnama2").textContent = nb(S.nama_singkat || "GMKI Komisariat");
+  const pr = S.periode ? "Periode " + String(S.periode).replace("-", "–") : "";
+  $("#perchip").innerHTML = pr ? `<span class="pk">Periode </span>${esc(pr.slice(8))}` : ""; $("#perchip").hidden = !pr; $("#side-per").textContent = pr;
   $("#bsub").textContent = S.cabang || "";
   const lg = img(S.logo);
   $("#mark").innerHTML = lg ? `<img src="${esc(lg)}" alt="Logo">` : "GMKI";
+  $("#mark2").innerHTML = lg ? `<img src="${esc(lg)}" alt="">` : "GMKI";
   const ig = String(S.instagram || "").replace(/^@/, "");
   $("#foot").innerHTML = `<div><b>${esc(S.nama_singkat || "")}</b><p>${esc(S.nama_lengkap || "")}</p><p class="motto">Ut Omnes Unum Sint</p></div>
     <div><b>Sekretariat</b><p>${esc(S.alamat || "")}</p><p>${esc(S.email || "")}${S.whatsapp ? "<br>WA " + esc(S.whatsapp) : ""}${ig ? `<br><a href="https://instagram.com/${esc(ig)}" target="_blank" rel="noopener">@${esc(ig)}</a>` : ""}</p></div>
     <div><b>Tautan</b><p><a href="https://gmki.or.id" target="_blank" rel="noopener">GMKI Pusat (gmki.or.id)</a><br><a href="#layanan">Layanan komisariat</a><br><a href="#dokumen">Dokumen organisasi</a></p>
     <p class="small">${demo ? "Data contoh" : "Isi diperbarui dari Google Sheets"}</p></div>`;
 }
+/* menu samping (laci di HP) dan menu bawah */
+const TAB = [["beranda", "Beranda"], ["agenda", "Kalender"], ["proker", "Proker"], ["layanan", "Layanan"]];
+function bukaMenu() { $("#side").classList.add("buka"); $("#scrim").hidden = false; $("#buka-menu").setAttribute("aria-expanded", "true"); document.body.classList.add("kunci"); const a = $("#nav a.on") || $("#nav a"); if (a) a.focus(); }
+function tutupMenu() { $("#side").classList.remove("buka"); $("#scrim").hidden = true; $("#buka-menu").setAttribute("aria-expanded", "false"); document.body.classList.remove("kunci"); }
+document.querySelectorAll("#nav a").forEach(a => a.insertAdjacentHTML("afterbegin", ic(a.getAttribute("href").slice(1))));
+$("#buka-menu").innerHTML = ic("menu"); $("#tutup-menu").innerHTML = ic("tutup");
+$("#tabbar").innerHTML = TAB.map(([h, t]) => `<a href="#${h}">${ic(h)}<span>${t}</span></a>`).join("") + `<button type="button" id="tab-menu" aria-controls="side">${ic("menu")}<span>Menu</span></button>`;
+$("#buka-menu").addEventListener("click", bukaMenu);
+$("#tab-menu").addEventListener("click", bukaMenu);
+$("#tutup-menu").addEventListener("click", tutupMenu);
+$("#scrim").addEventListener("click", tutupMenu);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("#side").classList.contains("buka")) { tutupMenu(); $("#tab-menu").focus(); } });
+
 function render() {
   const hash = (location.hash || "#beranda").slice(1), i = hash.indexOf("/");
   const r = i < 0 ? hash : hash.slice(0, i);
   let sub = i < 0 ? "" : hash.slice(i + 1);
   try { sub = decodeURIComponent(sub); } catch (e) {}
   const page = V[r] ? r : "beranda";
-  document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
-  try { const nv = $("#nav"), on = nv && nv.querySelector("a.on");
-    if (on && nv.scrollWidth > nv.clientWidth) { const r = on.getBoundingClientRect(), nr = nv.getBoundingClientRect(); nv.scrollLeft += (r.left + r.width / 2) - (nr.left + nr.width / 2); } } catch (e) {}
+  document.querySelectorAll("#nav a, #tabbar a").forEach(a => a.classList.toggle("on", a.getAttribute("href") === "#" + page));
+  const tm = $("#tab-menu"); if (tm) tm.classList.toggle("on", !TAB.some(t => t[0] === page));
+  tutupMenu();
+  $("#ttl").textContent = ($(`#nav a[href="#${page}"]`) || {}).textContent || "Beranda";
   $("#main").innerHTML = V[page](sub);
   frame();
   document.title = (page === "beranda" ? "" : $(`#nav a[href="#${page}"]`).textContent + " · ") + (S.nama_singkat || "GMKI Komisariat");

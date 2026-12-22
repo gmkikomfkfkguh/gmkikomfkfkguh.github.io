@@ -6,7 +6,7 @@
 <title>GMKI Komisariat FK-FKG Unhas</title>
 <meta name="claude:search" content="Website portal informasi sebuah komisariat organisasi mahasiswa Kristen: pengumuman, agenda kegiatan, profil dan struktur pengurus, program kerja dengan timeline, arsip dokumen, galeri, ringkasan kas, dan layanan permohonan surat. Bertema biru dengan navigasi per halaman, mirip situs organisasi atau portal kampus.">
 <meta name="description" content="Portal informasi GMKI Komisariat FK-FKG Universitas Hasanuddin: pengumuman, agenda, program kerja, dokumen, galeri, dan layanan.">
-<meta name="theme-color" content="#1840B0">
+<meta name="theme-color" content="#0B2456">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -29,28 +29,45 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="top">
-  <div class="wrap bar">
+<div class="shell">
+<aside class="side" id="side" aria-label="Menu utama">
+  <div class="side-top">
     <a class="brand" href="#beranda" id="brand"><span class="mark" id="mark">GMKI</span><span class="bname"><b id="bnama">GMKI Komisariat FK-FKG</b><small id="bsub">Cabang Makassar</small></span></a>
-    <nav class="scroll nav" id="nav" aria-label="Menu utama">
-      <a href="#beranda">Beranda</a>
-      <a href="#profil">Profil</a>
-      <a href="#berita">Berita</a>
-      <a href="#agenda">Agenda</a>
-      <a href="#proker">Proker</a>
-      <a href="#jejak">Jejak Masa Bakti</a>
-      <a href="#dokumen">Dokumen</a>
-      <a href="#galeri">Galeri</a>
-      <a href="#kas">Kas</a>
-      <a href="#layanan">Layanan</a>
-    </nav>
+    <button type="button" class="ikon-btn tutup" id="tutup-menu" aria-label="Tutup menu"></button>
   </div>
-</header>
-<p class="note" id="note" hidden></p>
-<main id="main" tabindex="-1"><div class="wrap band"><p>Memuat…</p></div></main>
-<footer class="foot">
-  <div class="wrap fgrid" id="foot"></div>
-</footer>
+  <nav class="nav" id="nav" aria-label="Menu utama">
+    <a href="#beranda">Beranda</a>
+    <a href="#profil">Profil</a>
+    <a href="#anggota">Keanggotaan</a>
+    <a href="#berita">Berita</a>
+    <a href="#agenda">Kalender</a>
+    <a href="#proker">Proker</a>
+    <a href="#jejak">Jejak Masa Bakti</a>
+    <a href="#dokumen">Dokumen</a>
+    <a href="#galeri">Galeri</a>
+    <a href="#kas">Kas</a>
+    <a href="#layanan">Layanan</a>
+  </nav>
+  <div class="side-foot"><span class="motto">Ut Omnes Unum Sint</span><small id="side-per"></small></div>
+</aside>
+<div class="scrim" id="scrim" hidden></div>
+<div class="isi">
+  <header class="top">
+    <div class="bar">
+      <a class="brand mob" href="#beranda"><span class="mark" id="mark2">GMKI</span><span class="bname"><b id="bnama2">GMKI Komisariat FK-FKG</b></span></a>
+      <div class="ttl" id="ttl">Beranda</div>
+      <span class="perchip" id="perchip"></span>
+      <button type="button" class="ikon-btn" id="buka-menu" aria-label="Buka menu" aria-controls="side" aria-expanded="false"></button>
+    </div>
+  </header>
+  <p class="note" id="note" hidden></p>
+  <main id="main" tabindex="-1"><div class="wrap band"><p>Memuat…</p></div></main>
+  <footer class="foot">
+    <div class="wrap fgrid" id="foot"></div>
+  </footer>
+</div>
+</div>
+<nav class="tabbar" id="tabbar" aria-label="Menu cepat"></nav>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>
